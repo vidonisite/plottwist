@@ -916,6 +916,26 @@
   background: var(--surface);
 }
 
+.leaderboard-admin-trigger {
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+
+.leaderboard-admin-trigger:hover,
+.leaderboard-admin-trigger:focus-visible {
+  border-color: var(--purple);
+  box-shadow: 0 5px 16px rgba(48, 28, 62, .1);
+}
+
+.leaderboard-admin-trigger:focus-visible {
+  outline: 3px solid var(--purple-soft);
+  outline-offset: 2px;
+}
+
 .leaderboard-rank {
   display: grid;
   place-items: center;
@@ -971,6 +991,94 @@
 
 .leaderboard-error {
   color: #b33b58;
+}
+
+.leaderboard-score-backdrop {
+  position: fixed;
+  z-index: 10003;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(26, 17, 33, .48);
+  backdrop-filter: blur(3px);
+}
+
+.leaderboard-score-dialog {
+  position: relative;
+  width: min(100%, 460px);
+  max-height: min(85vh, 680px);
+  overflow: auto;
+  padding: 28px;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 24px 70px rgba(26, 17, 33, .24);
+}
+
+.leaderboard-score-dialog h2 {
+  margin: 0 38px 8px 0;
+  color: var(--text);
+  font-size: 20px;
+}
+
+.leaderboard-score-close {
+  position: absolute;
+  top: 16px;
+  right: 16px;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-muted);
+  background: var(--surface-soft);
+  cursor: pointer;
+}
+
+.leaderboard-score-close svg {
+  width: 18px;
+  height: 18px;
+}
+
+.leaderboard-score-total,
+.leaderboard-score-note {
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.leaderboard-score-total strong {
+  color: var(--text);
+}
+
+.leaderboard-score-breakdown {
+  display: grid;
+  gap: 10px;
+  margin: 22px 0;
+}
+
+.leaderboard-score-breakdown > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 13px;
+}
+
+.leaderboard-score-breakdown dd {
+  flex: 0 0 auto;
+  margin: 0;
+  font-weight: 850;
+}
+
+.leaderboard-score-note {
+  margin: 0;
+  line-height: 1.55;
 }
 
 .rank-climb-backdrop {

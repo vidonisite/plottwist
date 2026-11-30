@@ -41,6 +41,7 @@ import ProfileUsername from './components/ProfileUsername.jsx'
 import GroupAvatar from './components/GroupAvatar.jsx'
 import AvatarBuilder from './components/AvatarBuilder.jsx'
 import FeatureAnnouncement from './components/FeatureAnnouncement.jsx'
+import LeaderboardScoreDetails from './components/LeaderboardScoreDetails.jsx'
 import { addLatestMessageTimes } from './lib/groupMembers.js'
 import useVoiceCall from './hooks/useVoiceCall.js'
 import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
@@ -169,6 +170,7 @@ export default function App() {
   const [leaderboardLoading, setLeaderboardLoading] = useState(false)
   const [leaderboardError, setLeaderboardError] = useState('')
   const [rankUpAnnouncement, setRankUpAnnouncement] = useState(null)
+  const [selectedLeaderboardUser, setSelectedLeaderboardUser] = useState(null)
   const leaderboardSnapshotRef = useRef({ userId: null, rows: [] })
   const [gameInvite, setGameInvite] = useState(null)
   const [gameReturnView, setGameReturnView] = useState('camera')
@@ -2084,9 +2086,8 @@ export default function App() {
                     const score = Number(user.twistscore)
                     const safeScore =
                       Number.isSafeInteger(score) && score >= 0 ? score : 0
-
-                    return (
-                      <li className="leaderboard-item" key={user.$id}>
+                    const rowContent = (
+                      <>
                         <span
                           className={`leaderboard-rank ${
                             index < 3 ? `leaderboard-rank-${index + 1}` : ''
@@ -2111,12 +2112,36 @@ export default function App() {
                         <span className="leaderboard-score">
                           {safeScore} <span aria-label="Twist Score">☀️</span>
                         </span>
+                      </>
+                    )
+
+                    return (
+                      <li key={user.$id}>
+                        {profile?.admin === true ? (
+                          <button
+                            type="button"
+                            className="leaderboard-item leaderboard-admin-trigger"
+                            aria-label={`Visa poängkällor för ${user.username || 'Okänd användare'}`}
+                            onClick={() => setSelectedLeaderboardUser(user)}
+                          >
+                            {rowContent}
+                          </button>
+                        ) : (
+                          <div className="leaderboard-item">{rowContent}</div>
+                        )}
                       </li>
                     )
                   })}
                 </ol>
               )}
             </section>
+          )}
+
+          {profile?.admin === true && selectedLeaderboardUser && (
+            <LeaderboardScoreDetails
+              user={selectedLeaderboardUser}
+              onClose={() => setSelectedLeaderboardUser(null)}
+            />
           )}
 
           {gameTransition && (
