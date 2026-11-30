@@ -10,6 +10,7 @@ import {
   TWISTS_BUCKET_ID,
 } from '../lib/appwrite.js'
 import { getTwistFile, loadTwistSettings } from '../lib/twistMedia.js'
+import { getMediaDuration } from '../lib/mediaDuration.js'
 
 async function listAllRows(tableId, filters) {
   const rows = []
@@ -34,46 +35,6 @@ async function listAllRows(tableId, filters) {
   }
 }
 
-function getVideoDuration(blob) {
-  return new Promise((resolve, reject) => {
-    const video = document.createElement('video')
-    const objectUrl = URL.createObjectURL(blob)
-    let settled = false
-    const timeout = window.setTimeout(() => {
-      finish(new Error('Videons längd kunde inte läsas.'))
-    }, 15_000)
-
-    function finish(error, duration) {
-      if (settled) return
-      settled = true
-      window.clearTimeout(timeout)
-      video.removeEventListener('loadedmetadata', handleMetadata)
-      video.removeEventListener('error', handleError)
-      video.remove()
-      URL.revokeObjectURL(objectUrl)
-      if (error) reject(error)
-      else resolve(duration)
-    }
-
-    function handleMetadata() {
-      if (!Number.isFinite(video.duration) || video.duration <= 0) {
-        finish(new Error('Videons längd är ogiltig.'))
-        return
-      }
-      finish(null, video.duration)
-    }
-
-    function handleError() {
-      finish(new Error('Videon kunde inte läsas.'))
-    }
-
-    video.preload = 'metadata'
-    video.addEventListener('loadedmetadata', handleMetadata)
-    video.addEventListener('error', handleError)
-    video.src = objectUrl
-  })
-}
-
 async function getSentTwistPoints(reference) {
   if (typeof reference !== 'string' || !reference) {
     throw new Error('En skickad Twist saknar filreferens.')
@@ -93,7 +54,7 @@ async function getSentTwistPoints(reference) {
   if (!isVideo) return 1
 
   const video = await getTwistFile(settings.mediaFileId)
-  return Math.max(1, Math.ceil(await getVideoDuration(video)))
+  return Math.max(1, Math.ceil(await getMediaDuration(video)))
 }
 
 async function mapWithConcurrency(items, concurrency, callback) {
