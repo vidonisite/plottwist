@@ -42,19 +42,40 @@ async function getSentTwistPoints(reference) {
 
   const settings = await loadTwistSettings(reference)
   if (Number.isSafeInteger(settings.scorePoints) && settings.scorePoints > 0) {
-    return settings.scorePoints
+    return { points: settings.scorePoints, guessedVideo: false }
   }
 
-  const file = await storage.getFile({
-    bucketId: TWISTS_BUCKET_ID,
-    fileId: settings.mediaFileId,
-  })
-  const isVideo = file.mimeType?.startsWith('video/') ||
-    file.name?.toLowerCase().endsWith('.webm')
-  if (!isVideo) return 1
+  const fileIds = [...new Set([settings.mediaFileId, settings.originalFileId])]
+  let foundVideo = false
+  let lastError = null
 
-  const video = await getTwistFile(settings.mediaFileId)
-  return Math.max(1, Math.ceil(await getMediaDuration(video)))
+  for (const fileId of fileIds) {
+    try {
+      const file = await storage.getFile({
+        bucketId: TWISTS_BUCKET_ID,
+        fileId,
+      })
+      const isVideo = file.mimeType?.startsWith('video/') ||
+        file.name?.toLowerCase().endsWith('.webm')
+      if (!isVideo) continue
+
+      foundVideo = true
+      const video = await getTwistFile(fileId)
+      return {
+        points: Math.max(1, Math.ceil(await getMediaDuration(video))),
+        guessedVideo: false,
+      }
+    } catch (error) {
+      lastError = error
+    }
+  }
+
+  if (foundVideo) {
+    return { points: 1, guessedVideo: true }
+  }
+  if (lastError) throw lastError
+
+  return { points: 1, guessedVideo: false }
 }
 
 async function mapWithConcurrency(items, concurrency, callback) {
@@ -94,14 +115,20 @@ async function loadScoreBreakdown(userId) {
   }
 
   const references = [...referenceCounts.keys()]
-  const pointsPerTwist = await mapWithConcurrency(
+  const scorePerTwist = await mapWithConcurrency(
     references,
     3,
     getSentTwistPoints
   )
-  const sentTwistPoints = pointsPerTwist.reduce(
-    (total, points, index) =>
-      total + points * referenceCounts.get(references[index]),
+  const sentTwistPoints = scorePerTwist.reduce(
+    (total, score, index) =>
+      total + score.points * referenceCounts.get(references[index]),
+    0
+  )
+  const guessedVideoCount = scorePerTwist.reduce(
+    (total, score, index) => total + (
+      score.guessedVideo ? referenceCounts.get(references[index]) : 0
+    ),
     0
   )
 
@@ -112,6 +139,7 @@ async function loadScoreBreakdown(userId) {
   return {
     sentTwistPoints,
     openedTwistPoints: readRows.length,
+    guessedVideoCount,
   }
 }
 
@@ -219,6 +247,12 @@ export default function LeaderboardScoreDetails({ user, onClose }) {
               ursprungliga inspelningsvärdet inte sparades; enstaka gränsfall
               kan därför skilja.
             </p>
+            {breakdown.guessedVideoCount > 0 && (
+              <p className="leaderboard-message">
+                Det gick inte att läsa längden på {breakdown.guessedVideoCount}{' '}
+                videor. De räknades som 1 poäng vardera.
+              </p>
+            )}
             {gamePoints < 0 && (
               <p className="leaderboard-message leaderboard-error" role="alert">
                 Källornas poäng överstiger totalpoängen. Kontrollera rader för
