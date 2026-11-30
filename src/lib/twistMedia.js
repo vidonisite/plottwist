@@ -33,6 +33,7 @@ export function createDefaultTwistSettings(originalFileId) {
     text: '',
     position: 0.5,
     playbackRate: 1,
+    scorePoints: null,
   }
 }
 
@@ -53,6 +54,11 @@ function normalizeSettings(settings, originalFileId) {
       ? Math.min(1, Math.max(0, Number(settings.position)))
       : 0.5,
     playbackRate: ALLOWED_RATES.includes(playbackRate) ? playbackRate : 1,
+    scorePoints:
+      Number.isSafeInteger(Number(settings?.scorePoints)) &&
+      Number(settings.scorePoints) > 0
+        ? Number(settings.scorePoints)
+        : null,
   }
 }
 

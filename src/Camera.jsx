@@ -1381,6 +1381,11 @@ export default function Camera({
         capture.type === 'video' && capturePlaybackRate !== 1
           ? await encodeVideoAtSpeed(capture.blob, capturePlaybackRate)
           : null
+      const scorePoints = capture.type === 'video'
+        ? Math.max(1, Math.ceil(
+          (capture.durationMs || 0) / capturePlaybackRate / 1000
+        ))
+        : 1
 
       const uploadFile = new File(
         [capture.blob],
@@ -1417,6 +1422,7 @@ export default function Camera({
         {
           mediaFileId,
           playbackRate: capture.type === 'video' ? capturePlaybackRate : 1,
+          scorePoints,
           text: captureText,
           position: captureTextPosition,
         }
@@ -1463,14 +1469,8 @@ export default function Camera({
         sentCount += 1
 
         if (onScore) {
-          const points = capture.type === 'video'
-            ? Math.max(1, Math.ceil(
-              (capture.durationMs || 0) / capturePlaybackRate / 1000
-            ))
-            : 1
-
           try {
-            await onScore(points, `sent:${twistMessage.$id}`)
+            await onScore(scorePoints, `sent:${twistMessage.$id}`)
           } catch (error) {
             console.error(
               'Twist Score kunde inte uppdateras efter skickad Twist:',

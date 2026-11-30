@@ -2139,7 +2139,11 @@ export default function App() {
 
           {profile?.admin === true && selectedLeaderboardUser && (
             <LeaderboardScoreDetails
-              user={selectedLeaderboardUser}
+              user={
+                leaderboard.find(
+                  (item) => item.userId === selectedLeaderboardUser.userId
+                ) || selectedLeaderboardUser
+              }
               onClose={() => setSelectedLeaderboardUser(null)}
             />
           )}

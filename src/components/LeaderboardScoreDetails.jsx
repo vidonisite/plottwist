@@ -3,22 +3,13 @@ import { X } from 'lucide-react'
 import { Query } from 'appwrite'
 import {
   tablesDB,
+  storage,
   DATABASE_ID,
   MESSAGES_TABLE_ID,
   MESSAGE_READS_TABLE_ID,
+  TWISTS_BUCKET_ID,
 } from '../lib/appwrite.js'
-
-const LEGACY_GAME_SCORE_CUTOFF = '2026-11-29T23:59:59.999+01:00'
-const GAME_MESSAGE_TYPES = [
-  'game_session_start',
-  'game_move',
-  'game_hangman_state',
-  'game_snake_state',
-  'game_memory_turn',
-]
-const MEMORY_EMOJIS = [
-  '🍓', '🦋', '🌈', '🍉', '🐸', '🍄', '🌸', '🧸', '🍋', '🪩',
-]
+import { getTwistFile, loadTwistSettings } from '../lib/twistMedia.js'
 
 async function listAllRows(tableId, filters) {
   const rows = []
@@ -43,227 +34,123 @@ async function listAllRows(tableId, filters) {
   }
 }
 
-function parseMessage(message) {
-  try {
-    return JSON.parse(message.text)
-  } catch {
-    return null
-  }
-}
+function getVideoDuration(blob) {
+  return new Promise((resolve, reject) => {
+    const video = document.createElement('video')
+    const objectUrl = URL.createObjectURL(blob)
+    let settled = false
+    const timeout = window.setTimeout(() => {
+      finish(new Error('Videons längd kunde inte läsas.'))
+    }, 15_000)
 
-function memoryDeck(seed) {
-  let value = 2166136261
-  for (const character of seed) {
-    value = Math.imul(value ^ character.charCodeAt(0), 16777619)
-  }
-  const random = () => {
-    value += 0x6d2b79f5
-    let number = value
-    number = Math.imul(number ^ (number >>> 15), number | 1)
-    number ^= number + Math.imul(number ^ (number >>> 7), number | 61)
-    return ((number ^ (number >>> 14)) >>> 0) / 4294967296
-  }
-  const deck = MEMORY_EMOJIS.flatMap((_, pairId) => [pairId, pairId])
-  for (let index = deck.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(random() * (index + 1))
-    ;[deck[index], deck[swapIndex]] = [deck[swapIndex], deck[index]]
-  }
-  return deck
-}
-
-function getTicTacToeWinner(board) {
-  const lines = [
-    [0, 1, 2], [3, 4, 5], [6, 7, 8],
-    [0, 3, 6], [1, 4, 7], [2, 5, 8],
-    [0, 4, 8], [2, 4, 6],
-  ]
-  const line = lines.find(([a, b, c]) =>
-    board[a] && board[a] === board[b] && board[a] === board[c]
-  )
-  return line ? board[line[0]] : null
-}
-
-function getCompletedGame(game) {
-  const { gameId, playerIds = [], startedBy } = game.start
-  const players = playerIds.filter((playerId) => (
-    typeof playerId === 'string' && playerId && playerId !== 'memory-bot'
-  ))
-  if (!players.length) return null
-  const messages = game.messages.sort((a, b) =>
-    a.$createdAt.localeCompare(b.$createdAt)
-  )
-
-  if (gameId === 'hangman') {
-    const completedRounds = new Map()
-    messages
-      .filter((message) => message.type === 'game_hangman_state')
-      .forEach((message) => {
-        const state = parseMessage(message)?.state
-        if (state?.phase !== 'finished') return
-        const key = `${state.round}:${state.winnerId || ''}`
-        completedRounds.set(key, state.winnerId)
-      })
-    if (completedRounds.size === 0) return null
-    return {
-      players,
-      winnerId: null,
-      winnerPoints: [...completedRounds.values()].filter(Boolean),
+    function finish(error, duration) {
+      if (settled) return
+      settled = true
+      window.clearTimeout(timeout)
+      video.removeEventListener('loadedmetadata', handleMetadata)
+      video.removeEventListener('error', handleError)
+      video.remove()
+      URL.revokeObjectURL(objectUrl)
+      if (error) reject(error)
+      else resolve(duration)
     }
-  }
 
-  if (gameId === 'snake') {
-    const finalState = [...messages]
-      .reverse()
-      .map((message) => parseMessage(message)?.state)
-      .find((state) => state?.phase === 'finished')
-    return finalState
-      ? { players, winnerId: finalState.winnerId || null, winnerPoints: [] }
-      : null
-  }
-
-  if (gameId === 'tic-tac-toe') {
-    const hostId = startedBy
-    const opponentId = players.find((playerId) => playerId !== hostId)
-    const board = Array(9).fill(null)
-    let winnerId = null
-    let moveCount = 0
-
-    for (const message of messages) {
-      if (message.type !== 'game_move') continue
-      const move = parseMessage(message)
-      const expectedSymbol = moveCount % 2 === 0 ? 'X' : 'O'
-      const expectedPlayerId = expectedSymbol === 'X' ? hostId : opponentId
-      if (
-        !Number.isInteger(move?.cell) ||
-        move.cell < 0 ||
-        move.cell >= board.length ||
-        board[move.cell] ||
-        move.symbol !== expectedSymbol ||
-        message.senderId !== expectedPlayerId ||
-        getTicTacToeWinner(board)
-      ) continue
-
-      board[move.cell] = move.symbol
-      moveCount += 1
-      const symbolWinner = getTicTacToeWinner(board)
-      if (symbolWinner) {
-        winnerId = symbolWinner === 'X' ? hostId : opponentId
-        break
+    function handleMetadata() {
+      if (!Number.isFinite(video.duration) || video.duration <= 0) {
+        finish(new Error('Videons längd är ogiltig.'))
+        return
       }
+      finish(null, video.duration)
     }
 
-    return winnerId || moveCount === board.length
-      ? { players, winnerId, winnerPoints: [] }
-      : null
-  }
-
-  if (gameId === 'memory') {
-    const deck = memoryDeck(game.inviteId)
-    const matched = Array(deck.length).fill(false)
-    const scores = Object.fromEntries(players.map((playerId) => [playerId, 0]))
-    let currentPlayerId = players[0]
-
-    for (const message of messages) {
-      if (message.type !== 'game_memory_turn') continue
-      const turn = parseMessage(message)
-      if (
-        turn?.playerId !== message.senderId ||
-        turn.playerId !== currentPlayerId ||
-        !players.includes(turn.playerId) ||
-        !Number.isInteger(turn.firstCard) ||
-        !Number.isInteger(turn.secondCard) ||
-        turn.firstCard < 0 ||
-        turn.secondCard < 0 ||
-        turn.firstCard >= deck.length ||
-        turn.secondCard >= deck.length ||
-        turn.firstCard === turn.secondCard ||
-        matched[turn.firstCard] ||
-        matched[turn.secondCard]
-      ) continue
-
-      const isMatch = deck[turn.firstCard] === deck[turn.secondCard]
-      if (isMatch) {
-        matched[turn.firstCard] = true
-        matched[turn.secondCard] = true
-        scores[turn.playerId] += 1
-      } else {
-        currentPlayerId = players[
-          (players.indexOf(currentPlayerId) + 1) % players.length
-        ]
-      }
+    function handleError() {
+      finish(new Error('Videon kunde inte läsas.'))
     }
 
-    if (!matched.every(Boolean)) return null
-    const topScore = Math.max(...Object.values(scores))
-    const winners = players.filter((playerId) => scores[playerId] === topScore)
-    return {
-      players,
-      winnerId: winners.length === 1 ? winners[0] : null,
-      winnerPoints: [],
-    }
-  }
-
-  return null
-}
-
-function estimateGamePoints(messages, userId) {
-  const games = new Map()
-
-  for (const message of messages) {
-    if (message.type !== 'game_session_start') continue
-    const payload = parseMessage(message)
-    if (!payload?.inviteId) continue
-
-    const existing = games.get(payload.inviteId)
-    if (!existing) {
-      games.set(payload.inviteId, {
-        inviteId: payload.inviteId,
-        start: payload,
-        messages: [],
-      })
-    }
-  }
-
-  for (const message of messages) {
-    if (message.type === 'game_session_start') continue
-    const payload = parseMessage(message)
-    if (!payload?.inviteId) continue
-    const game = games.get(payload.inviteId)
-    if (game) game.messages.push(message)
-  }
-
-  let playedPoints = 0
-  let winPoints = 0
-  games.forEach((game) => {
-    const completed = getCompletedGame(game)
-    if (!completed || !completed.players.includes(userId)) return
-    playedPoints += 1
-    if (completed.winnerId === userId) winPoints += 1
-    winPoints += completed.winnerPoints.filter((winnerId) =>
-      winnerId === userId
-    ).length
+    video.preload = 'metadata'
+    video.addEventListener('loadedmetadata', handleMetadata)
+    video.addEventListener('error', handleError)
+    video.src = objectUrl
   })
+}
 
-  return { playedPoints, winPoints }
+async function getSentTwistPoints(reference) {
+  if (typeof reference !== 'string' || !reference) {
+    throw new Error('En skickad Twist saknar filreferens.')
+  }
+
+  const settings = await loadTwistSettings(reference)
+  if (Number.isSafeInteger(settings.scorePoints) && settings.scorePoints > 0) {
+    return settings.scorePoints
+  }
+
+  const file = await storage.getFile({
+    bucketId: TWISTS_BUCKET_ID,
+    fileId: settings.mediaFileId,
+  })
+  const isVideo = file.mimeType?.startsWith('video/') ||
+    file.name?.toLowerCase().endsWith('.webm')
+  if (!isVideo) return 1
+
+  const video = await getTwistFile(settings.mediaFileId)
+  return Math.max(1, Math.ceil(await getVideoDuration(video)))
+}
+
+async function mapWithConcurrency(items, concurrency, callback) {
+  const results = Array(items.length)
+  let nextIndex = 0
+
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+      while (nextIndex < items.length) {
+        const index = nextIndex
+        nextIndex += 1
+        results[index] = await callback(items[index])
+      }
+    })
+  )
+
+  return results
 }
 
 async function loadScoreBreakdown(userId) {
-  const [readRows, gameRows] = await Promise.all([
+  const [readRows, sentTwists] = await Promise.all([
     listAllRows(MESSAGE_READS_TABLE_ID, [
       Query.equal('userId', [userId]),
     ]),
     listAllRows(MESSAGES_TABLE_ID, [
-      Query.equal('type', GAME_MESSAGE_TYPES),
-      Query.lessThan('$createdAt', LEGACY_GAME_SCORE_CUTOFF),
+      Query.equal('senderId', [userId]),
+      Query.equal('type', ['twist']),
     ]),
   ])
-  const legacyGameRows = gameRows.filter((row) =>
-    Date.parse(row.$createdAt) < Date.parse(LEGACY_GAME_SCORE_CUTOFF)
+  const referenceCounts = new Map()
+
+  for (const twist of sentTwists) {
+    referenceCounts.set(
+      twist.text,
+      (referenceCounts.get(twist.text) || 0) + 1
+    )
+  }
+
+  const references = [...referenceCounts.keys()]
+  const pointsPerTwist = await mapWithConcurrency(
+    references,
+    3,
+    getSentTwistPoints
+  )
+  const sentTwistPoints = pointsPerTwist.reduce(
+    (total, points, index) =>
+      total + points * referenceCounts.get(references[index]),
+    0
   )
 
+  if (!Number.isSafeInteger(sentTwistPoints)) {
+    throw new Error('Skickade Twist-poäng kunde inte räknas säkert.')
+  }
+
   return {
+    sentTwistPoints,
     openedTwistPoints: readRows.length,
-    ...estimateGamePoints(legacyGameRows, userId),
   }
 }
 
@@ -308,12 +195,9 @@ export default function LeaderboardScoreDetails({ user, onClose }) {
   const totalScore = Number(user.twistscore)
   const safeTotalScore =
     Number.isSafeInteger(totalScore) && totalScore >= 0 ? totalScore : 0
+  const sentTwistPoints = breakdown?.sentTwistPoints || 0
   const openedTwistPoints = breakdown?.openedTwistPoints || 0
-  const gamePoints = (breakdown?.playedPoints || 0) + (breakdown?.winPoints || 0)
-  const unclassifiedPoints = Math.max(
-    0,
-    safeTotalScore - openedTwistPoints - gamePoints
-  )
+  const gamePoints = safeTotalScore - sentTwistPoints - openedTwistPoints
 
   return (
     <div
@@ -355,30 +239,31 @@ export default function LeaderboardScoreDetails({ user, onClose }) {
           <>
             <dl className="leaderboard-score-breakdown">
               <div>
-                <dt>Öppnade Twist</dt>
+                <dt>Poäng tjänade på att skicka Twist</dt>
+                <dd>{sentTwistPoints} p</dd>
+              </div>
+              <div>
+                <dt>Poäng tjänade på att öppna Twist</dt>
                 <dd>{openedTwistPoints} p</dd>
               </div>
               <div>
-                <dt>Spelade klart spel (uppskattning)</dt>
-                <dd>{breakdown.playedPoints} p</dd>
-              </div>
-              <div>
-                <dt>Vunna spel (uppskattning)</dt>
-                <dd>{breakdown.winPoints} p</dd>
-              </div>
-              <div>
-                <dt>Skickade Twist och ej spårade poäng</dt>
-                <dd>{unclassifiedPoints} p</dd>
+                <dt>Poäng tjänade på att spela</dt>
+                <dd>{gamePoints} p</dd>
               </div>
             </dl>
             <p className="leaderboard-score-note">
-              Öppningar räknas från sparade läsmarkeringar. Spelpoäng uppskattas
-              från sparade spelmeddelanden till och med 29 november 2026.
-              Spel mot bot och spel utan sparad slutstatus saknas, så den
-              uppdelningen kan vara ofullständig. Skickade videors längd finns
-              inte sparad som poänghistorik och visas därför tillsammans med
-              övriga ej spårade poäng.
+              Spelpoängen räknas som totalpoängen minus skickade och öppnade
+              Twist. Nya videor sparar poängvärdet som användes när de
+              skickades. Äldre videor räknas från filens längd eftersom det
+              ursprungliga inspelningsvärdet inte sparades; enstaka gränsfall
+              kan därför skilja.
             </p>
+            {gamePoints < 0 && (
+              <p className="leaderboard-message leaderboard-error" role="alert">
+                Källornas poäng överstiger totalpoängen. Kontrollera rader för
+                borttagna Twist eller poäng som inte sparades.
+              </p>
+            )}
           </>
         )}
       </section>
