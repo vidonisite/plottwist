@@ -13,6 +13,7 @@ import {
   MESSAGES_TABLE_ID,
   TWISTS_BUCKET_ID,
 } from '../lib/appwrite.js'
+import { getTwistFile } from '../lib/twistMedia.js'
 
 import './christmasTree.css'
 
@@ -64,8 +65,10 @@ export default function ChristmasTree({
   const focusedPanelRectRef = useRef(null)
   const returnTimerRef = useRef(null)
   const localPhotoUrlsRef = useRef(new Set())
+  const remotePhotoUrlsRef = useRef(new Set())
   const [ornaments, setOrnaments] = useState([])
   const [localOrnaments, setLocalOrnaments] = useState([])
+  const [failedPhotoIds, setFailedPhotoIds] = useState(new Set())
   const [isLoading, setIsLoading] = useState(false)
   const [isUploading, setIsUploading] = useState(false)
   const [errorMessage, setErrorMessage] = useState('')
@@ -79,15 +82,21 @@ export default function ChristmasTree({
 
   useEffect(() => {
     setLocalOrnaments([])
+    setOrnaments([])
+    setFailedPhotoIds(new Set())
     setSelectedPhoto(null)
     setStatusMessage('')
     localPhotoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     localPhotoUrlsRef.current.clear()
+    remotePhotoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    remotePhotoUrlsRef.current.clear()
   }, [event?.testMode, event?.year])
 
   useEffect(() => () => {
     localPhotoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
     localPhotoUrlsRef.current.clear()
+    remotePhotoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+    remotePhotoUrlsRef.current.clear()
   }, [])
 
   useEffect(() => {
@@ -98,8 +107,11 @@ export default function ChristmasTree({
     }
 
     let cancelled = false
+    let latestLoad = 0
 
     async function loadOrnaments() {
+      const loadId = ++latestLoad
+      const loadedPhotoUrls = new Set()
       setIsLoading(true)
       setErrorMessage('')
 
@@ -130,29 +142,39 @@ export default function ChristmasTree({
 
         const items = (await Promise.all(rows.map(parseOrnament).filter(Boolean).map(async (row) => {
           try {
+            const photo = await getTwistFile(row.fileId)
+            const url = URL.createObjectURL(photo)
+            loadedPhotoUrls.add(url)
             return {
               ...row,
-              url: await storage.getFileView({
-                bucketId: TWISTS_BUCKET_ID,
-                fileId: row.fileId,
-              }),
+              url,
             }
           } catch (error) {
             console.error('Ett foto på julgranen kunde inte hämtas:', error)
-            return null
+            return { ...row, url: null }
           }
-        }))).filter(Boolean).sort((a, b) =>
+        }))).sort((a, b) =>
           Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
         )
 
-        if (!cancelled) setOrnaments(items)
+        if (cancelled || loadId !== latestLoad) {
+          loadedPhotoUrls.forEach((url) => URL.revokeObjectURL(url))
+          return
+        }
+
+        remotePhotoUrlsRef.current.forEach((url) => URL.revokeObjectURL(url))
+        remotePhotoUrlsRef.current = loadedPhotoUrls
+        setSelectedPhoto(null)
+        setFailedPhotoIds(new Set())
+        setOrnaments(items)
       } catch (error) {
+        loadedPhotoUrls.forEach((url) => URL.revokeObjectURL(url))
         console.error('Kunde inte läsa bilderna på julgranen:', error)
-        if (!cancelled) {
+        if (!cancelled && loadId === latestLoad) {
           setErrorMessage('Bilderna på julgranen kunde inte hämtas. Försök igen.')
         }
       } finally {
-        if (!cancelled) setIsLoading(false)
+        if (!cancelled && loadId === latestLoad) setIsLoading(false)
       }
     }
 
@@ -320,10 +342,8 @@ export default function ChristmasTree({
       let row
 
       try {
-        url = await storage.getFileView({
-          bucketId: TWISTS_BUCKET_ID,
-          fileId,
-        })
+        url = URL.createObjectURL(await getTwistFile(fileId))
+        remotePhotoUrlsRef.current.add(url)
 
         row = await tablesDB.createRow({
           databaseId: DATABASE_ID,
@@ -341,6 +361,10 @@ export default function ChristmasTree({
           ],
         })
       } catch (error) {
+        if (url) {
+          URL.revokeObjectURL(url)
+          remotePhotoUrlsRef.current.delete(url)
+        }
         try {
           await storage.deleteFile({
             bucketId: TWISTS_BUCKET_ID,
@@ -437,22 +461,36 @@ export default function ChristmasTree({
           </button>
         )}
 
-        {[...ornaments, ...localOrnaments].map((ornament) => (
-          <button
-            type="button"
-            className="christmas-tree-photo"
-            key={ornament.id}
-            style={{ left: `${ornament.x}%`, top: `${ornament.y}%` }}
-            onClick={(mouseEvent) => {
-              mouseEvent.stopPropagation()
-              if (!pendingPhoto) setSelectedPhoto(ornament)
-            }}
-            aria-label="Visa foto på julgranen"
-            title="Visa foto"
-          >
-            <img src={ornament.url} alt="" loading="lazy" />
-          </button>
-        ))}
+        {[...ornaments, ...localOrnaments].map((ornament) => {
+          const photoUnavailable = !ornament.url || failedPhotoIds.has(ornament.id)
+
+          return (
+            <button
+              type="button"
+              className="christmas-tree-photo"
+              key={ornament.id}
+              style={{ left: `${ornament.x}%`, top: `${ornament.y}%` }}
+              onClick={(mouseEvent) => {
+                mouseEvent.stopPropagation()
+                if (!pendingPhoto && !photoUnavailable) setSelectedPhoto(ornament)
+              }}
+              aria-label={photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto på julgranen'}
+              title={photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto'}
+              disabled={photoUnavailable}
+            >
+              {photoUnavailable ? (
+                <span className="christmas-tree-photo-fallback" aria-hidden="true">!</span>
+              ) : (
+                <img
+                  src={ornament.url}
+                  alt=""
+                  loading="lazy"
+                  onError={() => setFailedPhotoIds((ids) => new Set(ids).add(ornament.id))}
+                />
+              )}
+            </button>
+          )
+        })}
       </div>
 
       {!pendingPhoto && (
@@ -504,7 +542,17 @@ export default function ChristmasTree({
             >
               ×
             </button>
-            <img src={selectedPhoto.url} alt="Foto upphängt på julgranen" />
+            {failedPhotoIds.has(selectedPhoto.id) ? (
+              <p className="christmas-tree-photo-dialog-error" role="status">
+                Fotot kunde inte hämtas.
+              </p>
+            ) : (
+              <img
+                src={selectedPhoto.url}
+                alt="Foto upphängt på julgranen"
+                onError={() => setFailedPhotoIds((ids) => new Set(ids).add(selectedPhoto.id))}
+              />
+            )}
           </div>
         </div>
       )}

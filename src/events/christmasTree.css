@@ -136,6 +136,22 @@
   object-fit: cover;
 }
 
+.christmas-tree-photo:disabled {
+  cursor: default;
+}
+
+.christmas-tree-photo-fallback {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  border-radius: inherit;
+  color: #76502f;
+  background: #eadcc5;
+  font-size: 18px;
+  font-weight: 700;
+}
+
 .christmas-tree-cancel {
   position: absolute;
   z-index: 3;
@@ -259,6 +275,13 @@
   max-height: calc(90dvh - 24px);
   border-radius: 12px;
   object-fit: contain;
+}
+
+.christmas-tree-photo-dialog-error {
+  margin: 0;
+  padding: 48px 16px;
+  color: #f5e8ca;
+  text-align: center;
 }
 
 @media (max-width: 800px) {
