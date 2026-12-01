@@ -17,6 +17,7 @@ const CONTACTS_TABLE_ID = process.env.APPWRITE_CONTACTS_TABLE_ID
 const CONVERSATIONS_TABLE_ID = process.env.APPWRITE_CONVERSATIONS_TABLE_ID
 const USERS_TABLE_ID = process.env.APPWRITE_USERS_TABLE_ID
 const CALL_SIGNALS_TABLE_ID = process.env.APPWRITE_CALL_SIGNALS_TABLE_ID
+const UPDATE_MESSAGE_TYPE = 'plot_twist_update'
 
 function subscriptionRowId(endpoint) {
   return createHash('sha256')
@@ -70,31 +71,7 @@ async function getConversation(tablesDB, conversationId) {
   }
 }
 
-async function sendToUsers(tablesDB, userIds, payload, log, error) {
-  const recipientIds = [...new Set(userIds.filter(Boolean))]
-
-  if (!recipientIds.length) {
-    log('Inga mottagare för pushnotisen.')
-    return 0
-  }
-
-  const subscriptionResults = await Promise.all(
-    recipientIds.map((userId) =>
-      tablesDB.listRows({
-        databaseId: DATABASE_ID,
-        tableId: SUBSCRIPTIONS_TABLE_ID,
-        queries: [
-          Query.equal('userId', [userId]),
-          Query.limit(100),
-        ],
-      })
-    )
-  )
-
-  const pushRows = subscriptionResults.flatMap(
-    (result) => result.rows
-  )
-
+async function sendToSubscriptions(tablesDB, pushRows, payload, error) {
   const outcomes = await Promise.allSettled(
     pushRows.map(async (row) => {
       try {
@@ -139,6 +116,107 @@ async function sendToUsers(tablesDB, userIds, payload, log, error) {
   return pushRows.length
 }
 
+async function sendToUsers(tablesDB, userIds, payload, log, error) {
+  const recipientIds = [...new Set(userIds.filter(Boolean))]
+
+  if (!recipientIds.length) {
+    log('Inga mottagare för pushnotisen.')
+    return 0
+  }
+
+  const subscriptionResults = await Promise.all(
+    recipientIds.map((userId) =>
+      tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: SUBSCRIPTIONS_TABLE_ID,
+        queries: [
+          Query.equal('userId', [userId]),
+          Query.limit(100),
+        ],
+      })
+    )
+  )
+
+  const pushRows = subscriptionResults.flatMap(
+    (result) => result.rows
+  )
+
+  return sendToSubscriptions(tablesDB, pushRows, payload, error)
+}
+
+async function sendToAllSubscribers(tablesDB, payload, log, error) {
+  let cursor = null
+  let sent = 0
+
+  while (true) {
+    const queries = [
+      Query.orderAsc('$id'),
+      Query.limit(100),
+    ]
+
+    if (cursor) queries.push(Query.cursorAfter(cursor))
+
+    const response = await tablesDB.listRows({
+      databaseId: DATABASE_ID,
+      tableId: SUBSCRIPTIONS_TABLE_ID,
+      queries,
+    })
+
+    if (!response.rows.length) break
+
+    sent += await sendToSubscriptions(
+      tablesDB,
+      response.rows,
+      payload,
+      error
+    )
+
+    if (response.rows.length < 100) break
+    cursor = response.rows[response.rows.length - 1].$id
+  }
+
+  if (!sent) log('Inga användare har aktiva pushprenumerationer.')
+  return sent
+}
+
+async function handleUpdateEvent(tablesDB, message, log, error) {
+  const body = typeof message.text === 'string'
+    ? message.text.trim()
+    : ''
+
+  if (!message.senderId || !body) {
+    log('Uppdateringen saknar avsändare eller text.')
+    return resSkipped()
+  }
+
+  if (body.length > 800) {
+    log('Ignorerar uppdatering eftersom texten är längre än 800 tecken.')
+    return resSkipped()
+  }
+
+  const sender = await getUserById(tablesDB, message.senderId)
+  if (sender?.admin !== true) {
+    log('Ignorerar uppdatering från en användare som inte är administratör.')
+    return resSkipped()
+  }
+
+  const payload = JSON.stringify({
+    title: 'PLOT TWIST-uppdatering',
+    body,
+    url: '/',
+  })
+
+  const sent = await sendToAllSubscribers(
+    tablesDB,
+    payload,
+    log,
+    error
+  )
+
+  log(`Skickade ${sent} PLOT TWIST-uppdateringar.`)
+  return { sent }
+}
+
 async function handleMessageEvent(
   tablesDB,
   message,
@@ -148,6 +226,10 @@ async function handleMessageEvent(
   if (message.type?.startsWith('game_') && message.type !== 'game_invite') {
     log(`Ignorerar pushnotis för spelhändelsen ${message.type}.`)
     return resSkipped()
+  }
+
+  if (message.type === UPDATE_MESSAGE_TYPE) {
+    return handleUpdateEvent(tablesDB, message, log, error)
   }
 
   if (
@@ -437,7 +519,8 @@ export default async ({ req, res, log, error }) => {
       !DATABASE_ID ||
       !MESSAGES_TABLE_ID ||
       !MEMBERS_TABLE_ID ||
-      !SUBSCRIPTIONS_TABLE_ID
+      !SUBSCRIPTIONS_TABLE_ID ||
+      !USERS_TABLE_ID
     ) {
       throw new Error(
         'Appwrite-tabellerna för pushnotiser är inte konfigurerade.'

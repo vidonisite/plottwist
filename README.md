@@ -111,6 +111,17 @@ videoformaten; filbehörigheterna sätts per fil av appen.
    sedan slå på notiser under **Inställningar**. En ny meddelanderad skickar en
    notis till alla prenumererade medlemmar utom avsändaren.
 
+#### Skicka en PLOT TWIST-uppdatering
+
+En administratör kan skicka en pushnotis genom att skapa en rad i den befintliga
+`MESSAGES_TABLE_ID`-tabellen. Sätt `type` till `plot_twist_update`, `text` till
+notistexten (högst 800 tecken) och `senderId` till administratörens Appwrite-
+användar-ID. Om tabellen kräver `conversationId`, använd ett reserverat ID som
+inte tillhör en riktig konversation, till exempel `plot-twist-updates`.
+Funktionen kontrollerar att avsändarens användarprofil har `admin: true` och
+skickar notisen till alla aktiva pushprenumerationer. Endast användare som har
+aktiverat pushnotiser får den. Ingen ny tabell eller kolumn behövs.
+
 ### Grupphantering
 
 Gruppmedlemmar hanteras via en Appwrite-funktion så att klienten inte behöver
