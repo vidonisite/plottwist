@@ -142,8 +142,7 @@ Du har, med de begränsningar som följer av GDPR, rätt att:
 - lämna klagomål till Integritetsskyddsmyndigheten (IMY),
   [imy.se](https://www.imy.se/).
 
-För att utöva dina rättigheter, kontakta **[DITT_NAMN/FÖRETAG]** på
-[DIN_EPOST@DOMÄN.SE]. Vi kan behöva verifiera din identitet innan vi hanterar
+För att utöva dina rättigheter, kontakta JONIZERNELL@GMAIL.COM. Vi kan behöva verifiera din identitet innan vi hanterar
 begäran. Radering kan vara begränsad när uppgifter måste sparas enligt lag
 eller behövs för att fastställa, göra gällande eller försvara rättsliga
 anspråk. En fullständig kontoradering kan behöva hanteras manuellt via

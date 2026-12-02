@@ -47,6 +47,7 @@ import useVoiceCall from './hooks/useVoiceCall.js'
 import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
 
 import './App.css'
+const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
   'game_move',
@@ -108,6 +109,10 @@ export default function App() {
   const serviceWorkerRegistrationRef = useRef(null)
   const [checkingForUpdate, setCheckingForUpdate] = useState(false)
   const [updateCheckMessage, setUpdateCheckMessage] = useState('')
+  const [restartingEveryone, setRestartingEveryone] = useState(false)
+  const [globalRestartError, setGlobalRestartError] = useState('')
+  const [globalRestartMessage, setGlobalRestartMessage] = useState('')
+  const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
@@ -181,6 +186,58 @@ export default function App() {
   const [twistScoreHovered, setTwistScoreHovered] = useState(false)
   const [twistScorePinned, setTwistScorePinned] = useState(false)
   const voiceCall = useVoiceCall(currentUser)
+
+
+
+
+
+  // =====================================
+  // GLOBAL APP RESTART
+  // =====================================
+
+  useEffect(() => {
+    if (!currentUser?.$id) return
+
+    const unsubscribe = client.subscribe(
+      `databases.${DATABASE_ID}.tables.${APP_CONTROL_TABLE_ID}.rows`,
+      ({ events = [], payload }) => {
+        // Vi reagerar bara på uppdateringar av kontrollraden.
+        if (!events.some((event) => event.endsWith('.update'))) return
+
+        const restartVersion = Number(payload?.restartVersion)
+
+        if (!Number.isSafeInteger(restartVersion)) return
+
+        // En administratör har begärt en omstart.
+        setPendingGlobalRestart(true)
+      }
+    )
+
+    return () => unsubscribe()
+  }, [currentUser?.$id])
+
+
+  // =====================================
+  // WAIT FOR VOICE CALL BEFORE RELOAD
+  // =====================================
+
+  useEffect(() => {
+    if (!pendingGlobalRestart) return
+
+    // Vänta medan samtalet fortfarande pågår eller avslutas.
+    // useVoiceCall sätter status till "ended" först efter att
+    // ljudströmmen och WebRTC-anslutningen har stängts.
+    if (voiceCall.call && voiceCall.call.status !== 'ended') return
+
+    window.location.reload()
+  }, [pendingGlobalRestart, voiceCall.call?.status])
+
+
+
+
+
+
+
   const visibleEvent = getVisibleEvent(eventNow, profile?.admin === true)
   const activeChristmasEvent =
     visibleEvent?.id === 'christmas' && visibleEvent.phase === 'active'
@@ -1082,6 +1139,80 @@ export default function App() {
     setAuthError('')
     setActiveView('camera')
   }
+
+
+  // =====================================
+  // RESTART APP FOR EVERYONE
+  // =====================================
+
+  async function handleRestartForEveryone() {
+    if (profile?.admin !== true || restartingEveryone) return
+
+    const confirmed = window.confirm(
+      'Är du säker på att du vill starta om PLOT TWIST för alla?\n\n' +
+      'Alla inloggade användare som har appen öppen kommer att behöva ladda om den. ' +
+      'Pågående röstsamtal får avslutas först.'
+    )
+
+    if (!confirmed) return
+
+    setRestartingEveryone(true)
+    setGlobalRestartError('')
+    setGlobalRestartMessage('')
+
+    try {
+      // Hämta den enda kontrollraden.
+      // Vi behöver inte känna till dess automatiskt skapade ID.
+      const response = await tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: APP_CONTROL_TABLE_ID,
+        queries: [Query.limit(1)],
+      })
+
+      const controlRow = response.rows?.[0]
+
+      if (!controlRow?.$id) {
+        throw new Error('Kontrollraden kunde inte hittas i Appwrite.')
+      }
+
+      const currentVersion = Number(controlRow.restartVersion ?? 0)
+
+      if (!Number.isSafeInteger(currentVersion) || currentVersion < 0) {
+        throw new Error('Omstartsversionen har ett ogiltigt värde.')
+      }
+
+      // Skicka en ny omstartssignal genom att uppdatera raden.
+      await tablesDB.updateRow({
+        databaseId: DATABASE_ID,
+        tableId: APP_CONTROL_TABLE_ID,
+        rowId: controlRow.$id,
+        data: {
+          restartVersion: currentVersion + 1,
+          restartRequestedAt: new Date().toISOString(),
+          restartRequestedBy: currentUser.$id,
+        },
+      })
+
+      setGlobalRestartMessage(
+        'Omstartssignalen har skickats till alla användare!'
+      )
+
+      // Säkerställ att även den administratör som skickade signalen
+      // får sin egen app att ladda om.
+      setPendingGlobalRestart(true)
+
+    } catch (error) {
+      console.error('Kunde inte starta om PLOT TWIST för alla:', error)
+
+      setGlobalRestartError(
+        error?.message || 'Kunde inte skicka omstartssignalen. Försök igen.'
+      )
+    } finally {
+      setRestartingEveryone(false)
+    }
+  }
+
+
 
   async function handleLogout() {
     setLoggingOut(true)
@@ -2008,6 +2139,42 @@ export default function App() {
                   >
                     Visa förhandsvisning
                   </button>
+                </div>
+              )}
+
+              {profile?.admin === true && (
+                <div className="settings-card settings-update-card">
+                  <div>
+                    <strong>Starta om PLOT TWIST för alla</strong>
+
+                    <p className="setting-help">
+                      Skicka en omstartssignal till alla användare som har appen öppen.
+                      Pågående röstsamtal får avslutas innan appen laddas om.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="accent-button settings-update-button"
+                    onClick={handleRestartForEveryone}
+                    disabled={restartingEveryone || pendingGlobalRestart}
+                  >
+                    {restartingEveryone
+                      ? 'Skickar signal...'
+                      : 'Starta om för alla'}
+                  </button>
+
+                  {globalRestartMessage && (
+                    <p className="setting-help" role="status">
+                      {globalRestartMessage}
+                    </p>
+                  )}
+
+                  {globalRestartError && (
+                    <p className="auth-error" role="alert">
+                      {globalRestartError}
+                    </p>
+                  )}
                 </div>
               )}
 
