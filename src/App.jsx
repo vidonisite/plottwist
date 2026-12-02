@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Query } from 'appwrite'
 import { Gamepad2, Phone, Trophy } from 'lucide-react'
@@ -47,6 +46,7 @@ import useVoiceCall from './hooks/useVoiceCall.js'
 import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
 
 import './App.css'
+
 const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
@@ -107,12 +107,17 @@ function waitForWaitingServiceWorker(registration) {
 
 export default function App() {
   const serviceWorkerRegistrationRef = useRef(null)
+
+  // Hindrar att samma automatiska uppdatering startas flera gånger.
+  const automaticUpdateStartedRef = useRef(false)
+
   const [checkingForUpdate, setCheckingForUpdate] = useState(false)
   const [updateCheckMessage, setUpdateCheckMessage] = useState('')
   const [restartingEveryone, setRestartingEveryone] = useState(false)
   const [globalRestartError, setGlobalRestartError] = useState('')
   const [globalRestartMessage, setGlobalRestartMessage] = useState('')
   const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
+
   const {
     needRefresh: [needRefresh, setNeedRefresh],
     updateServiceWorker,
@@ -144,17 +149,20 @@ export default function App() {
   const [christmasTreePhoto, setChristmasTreePhoto] = useState(null)
   const [isChristmasCameraActive, setIsChristmasCameraActive] = useState(false)
   const [eventNow, setEventNow] = useState(() => new Date())
+
   const profileRef = useRef(profile)
   const scoreQueueRef = useRef(Promise.resolve())
   const scoredEventsRef = useRef(new Set())
   const scoreToastTimersRef = useRef(new Map())
   const scoreToastSequenceRef = useRef(0)
+
   const [scoreToasts, setScoreToasts] = useState([])
   const [checkingSession, setCheckingSession] = useState(true)
 
   const [activeView, setActiveView] = useState('camera')
   const [activeChat, setActiveChat] = useState(null)
   const [groupDetailsOpen, setGroupDetailsOpen] = useState(false)
+
   const leaderboardButtonRef = useRef(null)
 
   const [search, setSearch] = useState('')
@@ -168,28 +176,74 @@ export default function App() {
 
   const [chats, setChats] = useState([])
   const chatsRef = useRef(chats)
+
   const [loadingChats, setLoadingChats] = useState(false)
   const [chatError, setChatError] = useState('')
   const [chatsRefresh, setChatsRefresh] = useState(0)
+
   const [leaderboard, setLeaderboard] = useState([])
   const [leaderboardLoading, setLeaderboardLoading] = useState(false)
   const [leaderboardError, setLeaderboardError] = useState('')
+
   const [rankUpAnnouncement, setRankUpAnnouncement] = useState(null)
   const [selectedLeaderboardUser, setSelectedLeaderboardUser] = useState(null)
+
   const leaderboardSnapshotRef = useRef({ userId: null, rows: [] })
+
   const [gameInvite, setGameInvite] = useState(null)
   const [gameReturnView, setGameReturnView] = useState('camera')
   const [gameTransition, setGameTransition] = useState(null)
   const [gameViewEntering, setGameViewEntering] = useState(false)
+
   const mainPanelRef = useRef(null)
   const twistScoreInfoRef = useRef(null)
+
   const [twistScoreHovered, setTwistScoreHovered] = useState(false)
   const [twistScorePinned, setTwistScorePinned] = useState(false)
+
   const voiceCall = useVoiceCall(currentUser)
 
+  // =====================================
+  // AUTOMATISK PWA-UPPDATERING
+  // =====================================
 
+  useEffect(() => {
+    // Det finns inget att uppdatera just nu.
+    if (!needRefresh && !serviceWorkerRegistrationRef.current?.waiting) {
+      return
+    }
 
+    // Automatiska uppdateringar tillåts på:
+    // 1. Kamerasidan när kameran är avstängd.
+    // 2. Leaderboarden.
+    const safeToUpdateAutomatically =
+      activeView === 'leaderboard' ||
+      (activeView === 'camera' && !isChristmasCameraActive)
 
+    if (!safeToUpdateAutomatically) return
+
+    // Avbryt inte ett pågående röstsamtal.
+    if (voiceCall.call) return
+
+    // Starta inte samma uppdatering flera gånger.
+    if (automaticUpdateStartedRef.current) return
+
+    automaticUpdateStartedRef.current = true
+
+    console.log('En ny version av PLOT TWIST installeras automatiskt.')
+
+    Promise.resolve(updateServiceWorker()).catch((error) => {
+      console.error('Kunde inte installera uppdateringen automatiskt:', error)
+
+      automaticUpdateStartedRef.current = false
+    })
+  }, [
+    needRefresh,
+    activeView,
+    isChristmasCameraActive,
+    voiceCall.call,
+    updateServiceWorker,
+  ])
 
   // =====================================
   // GLOBAL APP RESTART
@@ -216,7 +270,6 @@ export default function App() {
     return () => unsubscribe()
   }, [currentUser?.$id])
 
-
   // =====================================
   // WAIT FOR VOICE CALL BEFORE RELOAD
   // =====================================
@@ -232,13 +285,8 @@ export default function App() {
     window.location.reload()
   }, [pendingGlobalRestart, voiceCall.call?.status])
 
-
-
-
-
-
-
   const visibleEvent = getVisibleEvent(eventNow, profile?.admin === true)
+
   const activeChristmasEvent =
     visibleEvent?.id === 'christmas' && visibleEvent.phase === 'active'
       ? visibleEvent
@@ -250,6 +298,7 @@ export default function App() {
     }
 
     const interval = window.setInterval(updateEventTime, 30_000)
+
     document.addEventListener('visibilitychange', updateEventTime)
     window.addEventListener(ADMIN_TEST_TIME_EVENT, updateEventTime)
 
@@ -282,6 +331,7 @@ export default function App() {
       }
 
       const updateState = await waitForWaitingServiceWorker(registration)
+
       if (updateState === 'waiting') {
         setUpdateCheckMessage('Uppdateringen är klar. Appen startar om...')
         await updateServiceWorker()
@@ -296,6 +346,7 @@ export default function App() {
       }
     } catch (error) {
       console.error('Kunde inte söka efter appuppdateringar:', error)
+
       setUpdateCheckMessage(
         'Kunde inte söka efter uppdateringar. Kontrollera anslutningen och försök igen.'
       )
@@ -649,6 +700,7 @@ export default function App() {
         if (!cancelled) setLeaderboard(rows)
       } catch (error) {
         console.error('Kunde inte hämta leaderboarden:', error)
+
         if (!cancelled) {
           setLeaderboardError('Kunde inte hämta leaderboarden. Försök igen senare.')
         }
@@ -674,6 +726,7 @@ export default function App() {
           if (chatsRef.current.some((chat) => chat.id === payload?.conversationId)) {
             setChatsRefresh((value) => value + 1)
           }
+
           return
         }
 
@@ -800,6 +853,7 @@ export default function App() {
         })
 
         const memberships = membershipsResponse.rows
+
         const conversationIds = [...new Set(
           memberships.map((membership) => membership.conversationId).filter(Boolean)
         )]
@@ -808,6 +862,7 @@ export default function App() {
           if (!cancelled) {
             setChats([])
           }
+
           return
         }
 
@@ -834,6 +889,7 @@ export default function App() {
         const conversationsById = new Map(
           conversationsResponse.rows.map((conversation) => [conversation.$id, conversation])
         )
+
         const membersByConversation = new Map()
         const allMemberUserIds = new Set([currentUser.$id])
 
@@ -1140,7 +1196,6 @@ export default function App() {
     setActiveView('camera')
   }
 
-
   // =====================================
   // RESTART APP FOR EVERYONE
   // =====================================
@@ -1197,10 +1252,9 @@ export default function App() {
         'Omstartssignalen har skickats till alla användare!'
       )
 
-      // Säkerställ att även den administratör som skickade signalen
+      // Säkerställ att även administratören som skickade signalen
       // får sin egen app att ladda om.
       setPendingGlobalRestart(true)
-
     } catch (error) {
       console.error('Kunde inte starta om PLOT TWIST för alla:', error)
 
@@ -1211,8 +1265,6 @@ export default function App() {
       setRestartingEveryone(false)
     }
   }
-
-
 
   async function handleLogout() {
     setLoggingOut(true)
@@ -1292,10 +1344,12 @@ export default function App() {
   const twistScore = Number.isSafeInteger(Number(profile?.twistscore))
     ? Number(profile.twistscore)
     : 0
+
   const sortedLeaderboard = useMemo(
     () => [...leaderboard].sort((a, b) => {
       const scoreA = Number(a.twistscore)
       const scoreB = Number(b.twistscore)
+
       const safeScoreA = Number.isSafeInteger(scoreA) && scoreA >= 0 ? scoreA : 0
       const safeScoreB = Number.isSafeInteger(scoreB) && scoreB >= 0 ? scoreB : 0
 
@@ -1310,6 +1364,7 @@ export default function App() {
     if (!userId || sortedLeaderboard.length === 0) return
 
     const previousSnapshot = leaderboardSnapshotRef.current
+
     if (previousSnapshot.userId !== userId) {
       leaderboardSnapshotRef.current = { userId, rows: sortedLeaderboard }
       return
@@ -1318,6 +1373,7 @@ export default function App() {
     const previousIndex = previousSnapshot.rows.findIndex(
       (user) => user.userId === userId
     )
+
     const currentIndex = sortedLeaderboard.findIndex(
       (user) => user.userId === userId
     )
@@ -1360,6 +1416,7 @@ export default function App() {
     const userIndex = sortedLeaderboard.findIndex(
       (user) => user.userId === currentUser.$id
     )
+
     const user = userIndex >= 0
       ? sortedLeaderboard[userIndex]
       : {
@@ -1368,9 +1425,11 @@ export default function App() {
         userId: currentUser.$id,
         username: profile.username || currentUser.name,
       }
+
     const otherUsers = sortedLeaderboard.filter(
       (item) => item.userId !== currentUser.$id
     )
+
     const previewOthers = otherUsers.length > 0
       ? otherUsers
       : [{
@@ -1379,9 +1438,11 @@ export default function App() {
         username: 'Exempelspelare',
         twistscore: 0,
       }]
+
     const climbedRows = userIndex > 0
       ? [...sortedLeaderboard]
       : [user, ...previewOthers]
+
     const targetIndex = userIndex > 0 ? userIndex - 1 : 0
 
     if (userIndex > 0) {
@@ -1447,6 +1508,7 @@ export default function App() {
 
     const panelRect = panel.getBoundingClientRect()
     const buttonRect = button.getBoundingClientRect()
+
     const panelLeft = panelRect.left + panel.clientLeft
     const panelTop = panelRect.top + panel.clientTop
 
@@ -1754,6 +1816,7 @@ export default function App() {
                 >
                   <Trophy aria-hidden="true" />
                 </button>
+
                 <FeatureAnnouncement
                   announcementId="leaderboard"
                   userId={currentUser.$id}
@@ -1763,6 +1826,7 @@ export default function App() {
                   description="Se hur din Twist Score står sig mot andra."
                 />
               </div>
+
               <FeatureAnnouncement
                 variant="update"
                 announcementId="memory-bot-recall-v1"
@@ -1833,6 +1897,7 @@ export default function App() {
                   onCameraActiveChange={setIsChristmasCameraActive}
                   onHangPhoto={activeChristmasEvent ? setChristmasTreePhoto : undefined}
                 />
+
                 <ChristmasTree
                   currentUser={currentUser}
                   event={activeChristmasEvent}
@@ -2078,6 +2143,7 @@ export default function App() {
                     Sök efter och installera den senaste versionen direkt.
                   </p>
                 </div>
+
                 <button
                   type="button"
                   className="accent-button settings-update-button"
@@ -2087,6 +2153,7 @@ export default function App() {
                 >
                   {checkingForUpdate ? 'Söker...' : 'Sök efter uppdatering'}
                 </button>
+
                 {updateCheckMessage && (
                   <p className="setting-help" role="status">
                     {updateCheckMessage}
@@ -2132,6 +2199,7 @@ export default function App() {
                       Se hur det ser ut när du klättrar upp. Inga poäng ändras.
                     </p>
                   </div>
+
                   <button
                     type="button"
                     className="accent-button rank-climb-preview-button"
@@ -2224,7 +2292,9 @@ export default function App() {
               <div className="view-symbol purple-symbol">
                 <Trophy aria-hidden="true" />
               </div>
+
               <h1>Leaderboard</h1>
+
               <p className="view-description">
                 Alla användare sorterade efter Twist Score.
               </p>
@@ -2251,8 +2321,10 @@ export default function App() {
                 <ol className="leaderboard-list">
                   {sortedLeaderboard.map((user, index) => {
                     const score = Number(user.twistscore)
+
                     const safeScore =
                       Number.isSafeInteger(score) && score >= 0 ? score : 0
+
                     const rowContent = (
                       <>
                         <span
@@ -2262,6 +2334,7 @@ export default function App() {
                         >
                           {index + 1}
                         </span>
+
                         <ProfileAvatar
                           profile={user}
                           userId={user.userId}
@@ -2269,6 +2342,7 @@ export default function App() {
                           size={44}
                           className="leaderboard-avatar"
                         />
+
                         <span className="leaderboard-username">
                           @
                           <ProfileUsername
@@ -2276,6 +2350,7 @@ export default function App() {
                             name={user.username || 'Okänd användare'}
                           />
                         </span>
+
                         <span className="leaderboard-score">
                           {safeScore} <span aria-label="Twist Score">☀️</span>
                         </span>
@@ -2346,7 +2421,7 @@ export default function App() {
           onDismiss={voiceCall.dismissCall}
         />
 
-        {needRefresh && (
+        {needRefresh && !automaticUpdateStartedRef.current && (
           <div className="pwa-update-card" role="status">
             <div className="pwa-update-icon">✳</div>
 
@@ -2403,27 +2478,36 @@ export default function App() {
               >
                 ×
               </button>
+
               <span className="rank-climb-label">
                 {rankUpAnnouncement.isPreview ? 'Förhandsvisning' : 'Leaderboard'}
               </span>
+
               <h2 id="rank-climb-title">Du klättrar!</h2>
+
               <p id="rank-climb-description">
                 {rankUpAnnouncement.isPreview ? 'Exempel: ' : 'Du gick från '}
                 plats {rankUpAnnouncement.previousRank} till{' '}
                 {rankUpAnnouncement.currentRank}.
                 {rankUpAnnouncement.isPreview && ' Inga poäng har ändrats.'}
               </p>
+
               <ol className="leaderboard-list rank-climb-list">
                 {rankUpAnnouncement.rows.map((user, index) => {
                   const score = Number(user.twistscore)
+
                   const safeScore =
                     Number.isSafeInteger(score) && score >= 0 ? score : 0
+
                   const isCurrentUser = user.userId === currentUser?.$id
                   const rank = rankUpAnnouncement.firstVisibleRank + index
+
                   const isDisplaced = rank > rankUpAnnouncement.currentRank &&
                     rank <= rankUpAnnouncement.previousRank
+
                   const climbDistance =
                     rankUpAnnouncement.previousRank - rankUpAnnouncement.currentRank
+
                   const climbOffset = Array(climbDistance)
                     .fill('100% + 8px')
                     .join(' + ')
@@ -2447,9 +2531,11 @@ export default function App() {
                           <span className="rank-climb-sparkle" aria-hidden="true">✦</span>
                         </>
                       )}
+
                       <span className="leaderboard-rank">
                         {rank}
                       </span>
+
                       <ProfileAvatar
                         profile={user}
                         userId={user.userId}
@@ -2457,6 +2543,7 @@ export default function App() {
                         size={44}
                         className="leaderboard-avatar"
                       />
+
                       <span className="leaderboard-username">
                         @
                         <ProfileUsername
@@ -2465,6 +2552,7 @@ export default function App() {
                         />
                         {isCurrentUser ? ' (du)' : ''}
                       </span>
+
                       <span className="leaderboard-score">
                         {safeScore} <span aria-label="Twist Score">☀️</span>
                       </span>
@@ -2472,6 +2560,7 @@ export default function App() {
                   )
                 })}
               </ol>
+
               <p className="rank-climb-hint">
                 {rankUpAnnouncement.isPreview
                   ? 'Det här är bara en visning — inga poäng sparas.'
