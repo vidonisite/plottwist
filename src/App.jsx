@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Query } from 'appwrite'
-import { Gamepad2, Phone, Trophy } from 'lucide-react'
+import { Gamepad2, Phone, ShieldCheck, Trophy } from 'lucide-react'
 import EventButton from './events/EventButton.jsx'
 import ChristmasTree from './events/ChristmasTree.jsx'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -41,6 +41,7 @@ import GroupAvatar from './components/GroupAvatar.jsx'
 import AvatarBuilder from './components/AvatarBuilder.jsx'
 import FeatureAnnouncement from './components/FeatureAnnouncement.jsx'
 import LeaderboardScoreDetails from './components/LeaderboardScoreDetails.jsx'
+import AdminPanel from './components/AdminPanel.jsx'
 import { addLatestMessageTimes } from './lib/groupMembers.js'
 import useVoiceCall from './hooks/useVoiceCall.js'
 import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
@@ -1803,28 +1804,44 @@ export default function App() {
                 <span>Inställningar</span>
               </button>
 
-              <div className="feature-announcement-anchor">
-                <button
-                  type="button"
-                  className={`profile-settings-button leaderboard-menu-button ${
-                    activeView === 'leaderboard' ? 'selected' : ''
-                  }`}
-                  ref={leaderboardButtonRef}
-                  onClick={() => showView('leaderboard')}
-                  aria-label="Öppna leaderboard"
-                  title="Leaderboard"
-                >
-                  <Trophy aria-hidden="true" />
-                </button>
+              <div className="sidebar-icon-actions">
+                <div className="feature-announcement-anchor">
+                  <button
+                    type="button"
+                    className={`profile-settings-button leaderboard-menu-button ${
+                      activeView === 'leaderboard' ? 'selected' : ''
+                    }`}
+                    ref={leaderboardButtonRef}
+                    onClick={() => showView('leaderboard')}
+                    aria-label="Öppna leaderboard"
+                    title="Leaderboard"
+                  >
+                    <Trophy aria-hidden="true" />
+                  </button>
 
-                <FeatureAnnouncement
-                  announcementId="leaderboard"
-                  userId={currentUser.$id}
-                  active={activeView === 'leaderboard'}
-                  targetRef={leaderboardButtonRef}
-                  title="Leaderboard"
-                  description="Se hur din Twist Score står sig mot andra."
-                />
+                  <FeatureAnnouncement
+                    announcementId="leaderboard"
+                    userId={currentUser.$id}
+                    active={activeView === 'leaderboard'}
+                    targetRef={leaderboardButtonRef}
+                    title="Leaderboard"
+                    description="Se hur din Twist Score står sig mot andra."
+                  />
+                </div>
+
+                {profile?.admin === true && (
+                  <button
+                    type="button"
+                    className={`profile-settings-button leaderboard-menu-button ${
+                      activeView === 'admin' ? 'selected' : ''
+                    }`}
+                    onClick={() => showView('admin')}
+                    aria-label="Öppna adminpanelen"
+                    title="Admin"
+                  >
+                    <ShieldCheck aria-hidden="true" />
+                  </button>
+                )}
               </div>
 
               <FeatureAnnouncement
@@ -2210,42 +2227,6 @@ export default function App() {
                 </div>
               )}
 
-              {profile?.admin === true && (
-                <div className="settings-card settings-update-card">
-                  <div>
-                    <strong>Starta om PLOT TWIST för alla</strong>
-
-                    <p className="setting-help">
-                      Skicka en omstartssignal till alla användare som har appen öppen.
-                      Pågående röstsamtal får avslutas innan appen laddas om.
-                    </p>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="accent-button settings-update-button"
-                    onClick={handleRestartForEveryone}
-                    disabled={restartingEveryone || pendingGlobalRestart}
-                  >
-                    {restartingEveryone
-                      ? 'Skickar signal...'
-                      : 'Starta om för alla'}
-                  </button>
-
-                  {globalRestartMessage && (
-                    <p className="setting-help" role="status">
-                      {globalRestartMessage}
-                    </p>
-                  )}
-
-                  {globalRestartError && (
-                    <p className="auth-error" role="alert">
-                      {globalRestartError}
-                    </p>
-                  )}
-                </div>
-              )}
-
               <div className="settings-card">
                 <p><strong>Inloggat konto</strong></p>
                 <p>{currentUser.email}</p>
@@ -2377,6 +2358,18 @@ export default function App() {
                 </ol>
               )}
             </section>
+          )}
+
+          {activeView === 'admin' && profile?.admin === true && (
+            <AdminPanel
+              currentUser={currentUser}
+              profiles={leaderboard}
+              onRestartForEveryone={handleRestartForEveryone}
+              restartingEveryone={restartingEveryone}
+              pendingGlobalRestart={pendingGlobalRestart}
+              globalRestartError={globalRestartError}
+              globalRestartMessage={globalRestartMessage}
+            />
           )}
 
           {profile?.admin === true && selectedLeaderboardUser && (

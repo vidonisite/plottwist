@@ -113,7 +113,8 @@ videoformaten; filbehörigheterna sätts per fil av appen.
 
 #### Skicka en PLOT TWIST-uppdatering
 
-En administratör kan skicka en pushnotis genom att skapa en rad i den befintliga
+En administratör kan skicka en pushnotis i adminpanelen eller genom att skapa
+en rad i den befintliga
 `MESSAGES_TABLE_ID`-tabellen. Sätt `type` till `plot_twist_update` eller
 `plot-twist-update`, `text` till notistexten (högst 800 tecken) och
 `senderId` till administratörens Appwrite-användar-ID. Skriv `[twistscore]`
@@ -129,6 +130,11 @@ riktig konversation, till exempel `plot-twist-updates`. Funktionen kontrollerar
 att avsändarens användarprofil har `admin: true` och skickar notisen till alla
 aktiva pushprenumerationer. Endast användare som har aktiverat pushnotiser får
 den. Ingen ny tabell eller kolumn behövs.
+
+Adminpanelen öppnas med sköldikonen bredvid leaderboarden. Där kan administratörer
+granska textmeddelanden som matchar sökord, skicka omstartssignalen till alla
+och skapa PLOT TWIST-uppdateringar. Modereringssökorden sparas lokalt i
+webbläsaren där de läggs till.
 
 ### Grupphantering
 
