@@ -881,10 +881,13 @@ export default function Chat({
                 previousMessage.type !== 'game_snake_input' &&
                 previousMessage.type !== 'game_snake_state'
 
-              const showSenderName = isGroupChat && !isMine && !isSameSenderAsPrevious
-
               const senderMember = chat?.members?.find((member) => member.userId === message.senderId)
               const senderName = senderMember?.username || 'Okänd'
+              const isSenderAdmin = senderMember?.avatarProfile?.admin === true
+              const showSenderName =
+                isGroupChat &&
+                !isSameSenderAsPrevious &&
+                (!isMine || isSenderAdmin)
 
               return (
                 <div
@@ -929,6 +932,14 @@ export default function Chat({
                             profile={senderMember?.avatarProfile}
                             name={senderName}
                           />
+                          {isSenderAdmin && (
+                            <span
+                              className="message-admin-badge"
+                              title="Administratör"
+                            >
+                              ADMIN
+                            </span>
+                          )}
                         </span>
                       )}
 
