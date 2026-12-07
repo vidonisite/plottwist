@@ -114,13 +114,21 @@ videoformaten; filbehörigheterna sätts per fil av appen.
 #### Skicka en PLOT TWIST-uppdatering
 
 En administratör kan skicka en pushnotis genom att skapa en rad i den befintliga
-`MESSAGES_TABLE_ID`-tabellen. Sätt `type` till `plot_twist_update`, `text` till
-notistexten (högst 800 tecken) och `senderId` till administratörens Appwrite-
-användar-ID. Om tabellen kräver `conversationId`, använd ett reserverat ID som
-inte tillhör en riktig konversation, till exempel `plot-twist-updates`.
-Funktionen kontrollerar att avsändarens användarprofil har `admin: true` och
-skickar notisen till alla aktiva pushprenumerationer. Endast användare som har
-aktiverat pushnotiser får den. Ingen ny tabell eller kolumn behövs.
+`MESSAGES_TABLE_ID`-tabellen. Sätt `type` till `plot_twist_update` eller
+`plot-twist-update`, `text` till notistexten (högst 800 tecken) och
+`senderId` till administratörens Appwrite-användar-ID. Skriv `[twistscore]`
+i texten där mottagarens aktuella TwistScore ska visas, till exempel
+`Du har [twistscore] twistscore`. Skriv `[twistscoreleft]` för skillnaden till
+poängen hos personen ovanför mottagaren i leaderboarden, till exempel `Du har
+[twistscoreleft] kvar`. Skriv `[userabove]` för användaren som ligger direkt
+ovanför mottagaren, till exempel `Du ligger efter [userabove]`. Värdet visas
+som `@username`; på första plats blir det `Ingen`. För personen på första plats
+är `[twistscoreleft]` `0`. Varje mottagare får sina egna värden i notisen. Om
+tabellen kräver `conversationId`, använd ett reserverat ID som inte tillhör en
+riktig konversation, till exempel `plot-twist-updates`. Funktionen kontrollerar
+att avsändarens användarprofil har `admin: true` och skickar notisen till alla
+aktiva pushprenumerationer. Endast användare som har aktiverat pushnotiser får
+den. Ingen ny tabell eller kolumn behövs.
 
 ### Grupphantering
 

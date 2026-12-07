@@ -8,6 +8,11 @@ import {
   TablesDB,
 } from 'node-appwrite'
 import webpush from 'web-push'
+import {
+  formatUpdateBody,
+  getLeaderboardValuesByUserId,
+  isUpdateMessageType,
+} from './updateMessage.js'
 
 const DATABASE_ID = process.env.APPWRITE_DATABASE_ID
 const MESSAGES_TABLE_ID = process.env.APPWRITE_MESSAGES_TABLE_ID
@@ -17,7 +22,6 @@ const CONTACTS_TABLE_ID = process.env.APPWRITE_CONTACTS_TABLE_ID
 const CONVERSATIONS_TABLE_ID = process.env.APPWRITE_CONVERSATIONS_TABLE_ID
 const USERS_TABLE_ID = process.env.APPWRITE_USERS_TABLE_ID
 const CALL_SIGNALS_TABLE_ID = process.env.APPWRITE_CALL_SIGNALS_TABLE_ID
-const UPDATE_MESSAGE_TYPE = 'plot_twist_update'
 
 function subscriptionRowId(endpoint) {
   return createHash('sha256')
@@ -71,13 +75,20 @@ async function getConversation(tablesDB, conversationId) {
   }
 }
 
-async function sendToSubscriptions(tablesDB, pushRows, payload, error) {
+async function sendToSubscriptions(
+  tablesDB,
+  pushRows,
+  payloadForRow,
+  error
+) {
   const outcomes = await Promise.allSettled(
     pushRows.map(async (row) => {
       try {
         await webpush.sendNotification(
           JSON.parse(row.subscription),
-          payload
+          typeof payloadForRow === 'function'
+            ? payloadForRow(row)
+            : payloadForRow
         )
       } catch (pushError) {
         if (
@@ -144,9 +155,48 @@ async function sendToUsers(tablesDB, userIds, payload, log, error) {
   return sendToSubscriptions(tablesDB, pushRows, payload, error)
 }
 
-async function sendToAllSubscribers(tablesDB, payload, log, error) {
+async function listAllUserProfiles(tablesDB) {
+  const profiles = []
+  let cursor = null
+
+  while (true) {
+    const queries = [
+      Query.orderAsc('$id'),
+      Query.limit(5000),
+    ]
+
+    if (cursor) queries.push(Query.cursorAfter(cursor))
+
+    const response = await tablesDB.listRows({
+      databaseId: DATABASE_ID,
+      tableId: USERS_TABLE_ID,
+      queries,
+    })
+
+    profiles.push(...response.rows)
+    if (response.rows.length < 5000) break
+    cursor = response.rows[response.rows.length - 1].$id
+  }
+
+  return profiles
+}
+
+async function sendToAllSubscribers(tablesDB, updateText, log, error) {
   let cursor = null
   let sent = 0
+  const needsTwistScore = updateText.includes('[twistscore]')
+  const needsTwistScoreLeft = updateText.includes('[twistscoreleft]')
+  const needsUserAbove = updateText.includes('[userabove]')
+  const needsLeaderboardValues = needsTwistScoreLeft || needsUserAbove
+  const leaderboardProfiles = needsLeaderboardValues
+    ? await listAllUserProfiles(tablesDB)
+    : null
+  const leaderboardProfilesByUserId = new Map(
+    (leaderboardProfiles || []).map((profile) => [profile.userId, profile])
+  )
+  const leaderboardValuesByUserId = leaderboardProfiles
+    ? getLeaderboardValuesByUserId(leaderboardProfiles)
+    : new Map()
 
   while (true) {
     const queries = [
@@ -164,10 +214,53 @@ async function sendToAllSubscribers(tablesDB, payload, log, error) {
 
     if (!response.rows.length) break
 
+    const userIds = [
+      ...new Set(response.rows.map((row) => row.userId).filter(Boolean)),
+    ]
+    const profiles = needsTwistScore && !leaderboardProfiles && userIds.length
+      ? await tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: USERS_TABLE_ID,
+        queries: [
+          Query.equal('userId', userIds),
+          Query.limit(100),
+        ],
+      })
+      : { rows: [] }
+    const profilesByUserId = leaderboardProfiles
+      ? leaderboardProfilesByUserId
+      : new Map(profiles.rows.map((profile) => [profile.userId, profile]))
+
     sent += await sendToSubscriptions(
       tablesDB,
       response.rows,
-      payload,
+      needsTwistScore || needsTwistScoreLeft || needsUserAbove
+        ? (row) => {
+          const leaderboardValues = leaderboardValuesByUserId.get(row.userId)
+          const score = Number(
+            profilesByUserId.get(row.userId)?.twistscore ?? 0
+          )
+
+          if (!Number.isSafeInteger(score) || score < 0) {
+            throw new Error('En mottagares TwistScore har ett ogiltigt värde.')
+          }
+
+          return JSON.stringify({
+            title: 'PLOT TWIST-uppdatering',
+            body: formatUpdateBody(
+              updateText,
+              score,
+              leaderboardValues?.twistscoreleft ?? 0,
+              leaderboardValues?.userabove ?? 'Ingen'
+            ),
+            url: '/',
+          })
+        }
+        : JSON.stringify({
+          title: 'PLOT TWIST-uppdatering',
+          body: updateText,
+          url: '/',
+        }),
       error
     )
 
@@ -200,15 +293,9 @@ async function handleUpdateEvent(tablesDB, message, log, error) {
     return resSkipped()
   }
 
-  const payload = JSON.stringify({
-    title: 'PLOT TWIST-uppdatering',
-    body,
-    url: '/',
-  })
-
   const sent = await sendToAllSubscribers(
     tablesDB,
-    payload,
+    body,
     log,
     error
   )
@@ -228,7 +315,7 @@ async function handleMessageEvent(
     return resSkipped()
   }
 
-  if (message.type === UPDATE_MESSAGE_TYPE) {
+  if (isUpdateMessageType(message.type)) {
     return handleUpdateEvent(tablesDB, message, log, error)
   }
 
