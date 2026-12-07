@@ -1106,6 +1106,7 @@ export default function Camera({
               tableId: MESSAGES_TABLE_ID,
               queries: [
                 Query.equal('conversationId', [directConversationId]),
+                Query.notEqual('type', ['typing']),
                 Query.orderDesc('$createdAt'),
                 Query.limit(1),
               ],

@@ -218,6 +218,7 @@ export default function Chat({
             tableId: MESSAGES_TABLE_ID,
             queries: [
               Query.equal('conversationId', [conversationId]),
+              Query.notEqual('type', ['typing']),
               Query.lessThanEqual('$createdAt', lastReadAt),
               Query.orderDesc('$createdAt'),
               Query.limit(30),
@@ -228,6 +229,7 @@ export default function Chat({
             tableId: MESSAGES_TABLE_ID,
             queries: [
               Query.equal('conversationId', [conversationId]),
+              Query.notEqual('type', ['typing']),
               Query.greaterThan('$createdAt', lastReadAt),
               Query.orderAsc('$createdAt'),
               Query.limit(100),
@@ -245,6 +247,7 @@ export default function Chat({
           tableId: MESSAGES_TABLE_ID,
           queries: [
             Query.equal('conversationId', [conversationId]),
+            Query.notEqual('type', ['typing']),
             Query.orderDesc('$createdAt'),
             Query.limit(100),
           ],

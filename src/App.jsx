@@ -51,6 +51,7 @@ import './App.css'
 const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
+  'typing',
   'game_move',
   'game_invite_response',
   'game_session_start',
@@ -955,6 +956,7 @@ export default function App() {
                   Query.notEqual('type', ['game_memory_turn']),
                   Query.notEqual('type', ['game_snake_input']),
                   Query.notEqual('type', ['game_snake_state']),
+                  Query.notEqual('type', ['typing']),
                   Query.limit(1),
                 ],
               })
@@ -1012,6 +1014,7 @@ export default function App() {
                 tableId: MESSAGES_TABLE_ID,
                 queries: [
                   Query.equal('conversationId', [conversation.$id]),
+                  Query.notEqual('type', ['typing']),
                   Query.orderDesc('$createdAt'),
                   Query.limit(1),
                 ],
@@ -1142,7 +1145,8 @@ export default function App() {
             Query.notEqual('type', ['game_memory_turn']),
             Query.notEqual('type', ['game_snake_input']),
             Query.notEqual('type', ['game_snake_state']),
-            Query.limit(500),
+            Query.notEqual('type', ['typing']),
+            Query.limit(1),
           ],
         })
 
