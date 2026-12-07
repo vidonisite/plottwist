@@ -355,6 +355,21 @@
   white-space: nowrap;
 }
 
+.conversation-admin-badge {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: 2px 6px;
+  border: 1px solid rgba(255, 255, 255, .16);
+  border-radius: 999px;
+  color: #ffe6a3;
+  background: rgba(165, 111, 21, .24);
+  font-size: 8px;
+  font-weight: 850;
+  letter-spacing: .07em;
+  line-height: 1.2;
+}
+
 .twist-score-badge {
   display: inline-flex;
   flex: 0 0 auto;

@@ -53,24 +53,6 @@
 .message-row { display: flex; }
 .message-row.mine { justify-content: flex-end; }
 .message-row.theirs { justify-content: flex-start; }
-.message-sender-name {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-}
-.message-admin-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 6px;
-  border: 1px solid rgba(255, 255, 255, .16);
-  border-radius: 999px;
-  color: #ffe6a3;
-  background: rgba(165, 111, 21, .24);
-  font-size: 8px;
-  font-weight: 850;
-  letter-spacing: .07em;
-  line-height: 1.2;
-}
 .message-avatar {
   align-self: flex-end;
   margin: 0 7px 4px;

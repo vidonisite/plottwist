@@ -1771,6 +1771,14 @@ export default function App() {
                         name={chat.name}
                       />
                     </span>
+                    {chat.type === 'direct' && chat.avatarProfile?.admin === true && (
+                      <span
+                        className="conversation-admin-badge"
+                        title="Administratör"
+                      >
+                        ADMIN
+                      </span>
+                    )}
                   </strong>
 
                   <small>{chat.preview}</small>
