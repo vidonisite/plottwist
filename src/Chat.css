@@ -179,6 +179,69 @@
   border-top: 1px solid var(--line);
 }
 
+.typing-indicator {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px 8px;
+}
+
+.typing-avatar {
+  flex: 0 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+
+.typing-bubble {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 16px 16px 16px 5px;
+  background: #eee8f2;
+}
+
+.typing-bubble::after {
+  position: absolute;
+  bottom: -3px;
+  left: 3px;
+  width: 8px;
+  height: 8px;
+  background: #eee8f2;
+  content: '';
+  transform: skewY(-35deg);
+}
+
+.typing-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: #790032;
+  animation: typing-dot-bounce 1s ease-in-out infinite;
+}
+
+.typing-dot:nth-child(2) {
+  animation-delay: .15s;
+}
+
+.typing-dot:nth-child(3) {
+  animation-delay: .3s;
+}
+
+@keyframes typing-dot-bounce {
+  0%, 60%, 100% {
+    transform: translateY(0);
+  }
+
+  30% {
+    transform: translateY(-4px);
+  }
+}
+
 .message-form input {
   min-width: 0;
   flex: 1;
@@ -562,6 +625,10 @@
 @media (prefers-reduced-motion: reduce) {
   .chat-panel {
     animation-duration: .01ms;
+  }
+
+  .typing-dot {
+    animation: none;
   }
 }
 

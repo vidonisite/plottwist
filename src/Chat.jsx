@@ -37,6 +37,7 @@ export default function Chat({
   const [showTwistCamera, setShowTwistCamera] = useState(false)
   const [acceptingGameInviteId, setAcceptingGameInviteId] = useState(null)
   const [requestedTwistId, setRequestedTwistId] = useState(null)
+  const [typingUsers, setTypingUsers] = useState([])
 
   const messagesListRef = useRef(null)
   const knownMessageIdsRef = useRef(new Set())
@@ -47,6 +48,13 @@ export default function Chat({
   const shouldAutoScrollRef = useRef(false)
   const isAtBottomRef = useRef(true)
   const readUpdateQueueRef = useRef(Promise.resolve())
+  const typingRowIdRef = useRef(null)
+  const typingRowCreateRef = useRef(null)
+  const typingHeartbeatRef = useRef(null)
+  const typingHeartbeatUpdateRef = useRef(Promise.resolve())
+  const typingStopTimeoutRef = useRef(null)
+  const typingUsersTimeoutsRef = useRef(new Map())
+  const typingRowsByIdRef = useRef(new Map())
 
   const requestOpenTwist = useCallback((messageId) => {
     setRequestedTwistId(messageId)
@@ -65,6 +73,134 @@ export default function Chat({
   const currentUserId = currentUser?.$id
   const membershipRowId = chat?.membershipRowId
   const isGroupChat = chat?.type === 'group'
+
+  function removeTypingUser(userId) {
+    const timeout = typingUsersTimeoutsRef.current.get(userId)
+    if (timeout) {
+      clearTimeout(timeout)
+      typingUsersTimeoutsRef.current.delete(userId)
+    }
+
+    setTypingUsers((previous) => previous.filter((id) => id !== userId))
+  }
+
+  function handleTypingEvent(event) {
+    const row = event.payload
+    const isDeleted = event.events?.some((name) => name.endsWith('.delete'))
+    const senderId = row?.senderId ||
+      (row?.$id ? typingRowsByIdRef.current.get(row.$id) : null)
+
+    if (!senderId || senderId === currentUserId) return
+
+    if (row?.$id && row.senderId) {
+      typingRowsByIdRef.current.set(row.$id, row.senderId)
+    }
+
+    if (isDeleted) {
+      if (row?.$id) typingRowsByIdRef.current.delete(row.$id)
+      removeTypingUser(senderId)
+      return
+    }
+
+    setTypingUsers((previous) =>
+      previous.includes(senderId) ? previous : [...previous, senderId]
+    )
+
+    const previousTimeout = typingUsersTimeoutsRef.current.get(senderId)
+    if (previousTimeout) clearTimeout(previousTimeout)
+
+    typingUsersTimeoutsRef.current.set(
+      senderId,
+      setTimeout(() => removeTypingUser(senderId), 3500)
+    )
+  }
+
+  async function stopTyping() {
+    if (typingStopTimeoutRef.current) {
+      clearTimeout(typingStopTimeoutRef.current)
+      typingStopTimeoutRef.current = null
+    }
+    if (typingHeartbeatRef.current) {
+      clearInterval(typingHeartbeatRef.current)
+      typingHeartbeatRef.current = null
+    }
+
+    const rowId = typingRowIdRef.current
+    if (!rowId) return
+    typingRowIdRef.current = null
+
+    try {
+      await typingRowCreateRef.current
+      await typingHeartbeatUpdateRef.current
+      await tablesDB.deleteRow({
+        databaseId: DATABASE_ID,
+        tableId: MESSAGES_TABLE_ID,
+        rowId,
+      })
+    } catch (error) {
+      console.error('Skrivstatusen kunde inte avslutas:', error)
+    }
+  }
+
+  async function announceTyping() {
+    if (!conversationId || !currentUserId) return
+
+    if (typingStopTimeoutRef.current) {
+      clearTimeout(typingStopTimeoutRef.current)
+    }
+    typingStopTimeoutRef.current = setTimeout(() => {
+      void stopTyping()
+    }, 2200)
+
+    if (typingRowIdRef.current) return
+
+    const rowId = ID.unique()
+    typingRowIdRef.current = rowId
+    const creation = tablesDB.createRow({
+      databaseId: DATABASE_ID,
+      tableId: MESSAGES_TABLE_ID,
+      rowId,
+      data: {
+        conversationId,
+        senderId: currentUserId,
+        text: 'typing',
+        type: 'typing',
+      },
+      permissions: [
+        Permission.read(Role.users()),
+        Permission.update(Role.user(currentUserId)),
+        Permission.delete(Role.user(currentUserId)),
+      ],
+    })
+    typingRowCreateRef.current = creation
+
+    try {
+      await creation
+    } catch (error) {
+      if (typingRowIdRef.current === rowId) {
+        typingRowIdRef.current = null
+      }
+      console.error('Skrivstatusen kunde inte skickas:', error)
+      return
+    }
+
+    if (typingRowIdRef.current !== rowId) return
+
+    typingHeartbeatRef.current = setInterval(() => {
+      typingHeartbeatUpdateRef.current = typingHeartbeatUpdateRef.current
+        .then(() =>
+          tablesDB.updateRow({
+            databaseId: DATABASE_ID,
+            tableId: MESSAGES_TABLE_ID,
+            rowId,
+            data: { text: String(Date.now()) },
+          })
+        )
+        .catch((error) => {
+          console.error('Skrivstatusen kunde inte uppdateras:', error)
+        })
+    }, 1400)
+  }
 
   const loadMessages = useCallback(async () => {
     if (!conversationId) return
@@ -118,7 +254,11 @@ export default function Chat({
       }
 
       let uniqueRows = Array.from(
-        new Map(rows.map((message) => [message.$id, message])).values()
+        new Map(
+          rows
+            .filter((message) => message.type !== 'typing')
+            .map((message) => [message.$id, message])
+        ).values()
       ).sort(
         (a, b) =>
           new Date(a.$createdAt).getTime() -
@@ -127,7 +267,11 @@ export default function Chat({
 
       for (const event of pendingMessageEventsRef.current) {
         const row = event.payload
-        if (row?.conversationId !== conversationId || !row.$id) continue
+        if (
+          row?.conversationId !== conversationId ||
+          !row.$id ||
+          row.type === 'typing'
+        ) continue
 
         if (event.events?.some((name) => name.endsWith('.delete'))) {
           uniqueRows = uniqueRows.filter((message) => message.$id !== row.$id)
@@ -308,6 +452,7 @@ export default function Chat({
 
     setMessages([])
     setNewMessagesCount(0)
+    setTypingUsers([])
     setLoading(true)
     setErrorMessage('')
 
@@ -322,6 +467,14 @@ export default function Chat({
         const row = event.payload
 
         if (row?.conversationId === conversationId) {
+          if (
+            row?.type === 'typing' ||
+            (row?.$id && typingRowsByIdRef.current.has(row.$id))
+          ) {
+            handleTypingEvent(event)
+            return
+          }
+
           if (!messagesLoadedRef.current) {
             pendingMessageEventsRef.current.push(event)
             if (messagesLoadFailedRef.current) {
@@ -336,8 +489,16 @@ export default function Chat({
 
     loadMessages()
 
-    return () => unsubscribe()
-  }, [conversationId, loadMessages, applyRealtimeMessage])
+    return () => {
+      unsubscribe()
+      for (const timeout of typingUsersTimeoutsRef.current.values()) {
+        clearTimeout(timeout)
+      }
+      typingUsersTimeoutsRef.current.clear()
+      typingRowsByIdRef.current.clear()
+      void stopTyping()
+    }
+  }, [conversationId, currentUserId, loadMessages, applyRealtimeMessage])
 
   useEffect(() => {
     if (loading || initialPositionDoneRef.current) return
@@ -446,6 +607,7 @@ export default function Chat({
 
       // Realtime-prenumerationen laddar in meddelandet. Gör ingen extra listRows här.
       setDraft('')
+      void stopTyping()
     } catch (error) {
       console.error('Kunde inte skicka meddelandet:', error)
 
@@ -981,6 +1143,35 @@ export default function Chat({
         )}
       </div>
 
+      {typingUsers.map((userId) => {
+        const typingMember = chat?.members?.find(
+          (member) => member.userId === userId
+        )
+        const typingName = typingMember?.username || 'Okänd'
+
+        return (
+          <div
+            key={userId}
+            className="typing-indicator"
+            role="status"
+            aria-label={`${typingName} skriver`}
+          >
+            <ProfileAvatar
+              profile={typingMember?.avatarProfile}
+              userId={userId}
+              name={typingName}
+              size={30}
+              className="typing-avatar"
+            />
+            <span className="typing-bubble" aria-hidden="true">
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+              <span className="typing-dot" />
+            </span>
+          </div>
+        )
+      })}
+
       <form className="message-form" onSubmit={sendMessage}>
         <button
           type="button"
@@ -995,7 +1186,15 @@ export default function Chat({
 
         <input
           value={draft}
-          onChange={(event) => setDraft(event.target.value)}
+          onChange={(event) => {
+            const nextDraft = event.target.value
+            setDraft(nextDraft)
+            if (nextDraft.trim()) {
+              void announceTyping()
+            } else {
+              void stopTyping()
+            }
+          }}
           placeholder="Skriv något gulligt..."
           aria-label="Skriv ett meddelande"
           maxLength={2000}
