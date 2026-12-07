@@ -33,6 +33,7 @@ import { createTimeWarp } from './filters/timewarp.jsx'
 import { drawSquareFace } from './filters/squareface.jsx'
 import { FACE_EMOJIS, drawFaceEmoji } from './filters/emoji.jsx'
 import { createRainbowMouth } from './filters/rainbow-mouth.jsx'
+import { drawThermalVision } from './filters/thermal-vision.jsx'
 import {
   createTwistReference,
   uploadTwistVideoVersion,
@@ -46,6 +47,12 @@ import { addLatestMessageTimes } from './lib/groupMembers.js'
 import './Camera.css'
 
 const FILTERS = [
+  {
+    id: 'thermal-vision',
+    label: 'Värmekamera',
+    symbol: '🌡️',
+    isNew: true,
+  },
   { id: 'none', label: 'No filter', symbol: ' ' },
   { id: 'kaleidoscope', label: 'Kalejdoskop', symbol: '🪞', isNew: true },
   { id: 'time-warp', label: 'Time Warp Scan', symbol: '⏳', isNew: true },
@@ -749,6 +756,8 @@ export default function Camera({
         drawFaceFilter(drawRainbowMouth)
       } else if (activeFilter === 'time-warp') {
         timeWarp.draw(sourceCanvas, context)
+      } else if (activeFilter === 'thermal-vision') {
+        drawThermalVision(sourceCanvas, context)
       } else if (activeFilter === 'dreamy') {
         drawDreamy(sourceCanvas, context)
       } else if (activeFilter === 'none') {
