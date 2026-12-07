@@ -310,6 +310,11 @@ async function handleMessageEvent(
   log,
   error
 ) {
+  if (message.type === 'typing') {
+    log('Ignorerar pushnotis för skrivstatus.')
+    return resSkipped()
+  }
+
   if (message.type?.startsWith('game_') && message.type !== 'game_invite') {
     log(`Ignorerar pushnotis för spelhändelsen ${message.type}.`)
     return resSkipped()
