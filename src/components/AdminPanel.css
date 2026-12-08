@@ -359,6 +359,11 @@
   cursor: pointer;
 }
 
+.admin-keyword-default {
+  color: var(--text-subtle);
+  font-size: 10px;
+}
+
 .admin-keyword-list button:hover {
   color: var(--text);
 }

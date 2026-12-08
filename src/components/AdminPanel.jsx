@@ -23,6 +23,7 @@ import {
 import './AdminPanel.css'
 
 const KEYWORDS_STORAGE_KEY = 'plot-twist:admin-moderation-keywords:v1'
+const DEFAULT_MODERATION_KEYWORDS = ['fuck', 'mörda', 'döda', 'synd', 'hata']
 const UPDATE_CONVERSATION_ID = 'plot-twist-updates'
 const ADMIN_PRANK_CONVERSATION_ID = 'plot-twist-admin-pranks'
 const PRANK_EMOJIS = ['😂', '🤡', '😱', '🐸', '🦄', '🍌', '💩', '👻']
@@ -251,9 +252,18 @@ export default function AdminPanel({
         throw new Error('Den sparade listan med sökord har ett ogiltigt format.')
       }
 
-      setKeywords(parsedKeywords)
+      setKeywords([
+        ...DEFAULT_MODERATION_KEYWORDS,
+        ...parsedKeywords.filter((keyword) => (
+          !DEFAULT_MODERATION_KEYWORDS.some(
+            (defaultKeyword) =>
+              defaultKeyword.toLocaleLowerCase() === keyword.toLocaleLowerCase()
+          )
+        )),
+      ])
     } catch (error) {
       console.error('Kunde inte läsa modereringssökorden:', error)
+      setKeywords(DEFAULT_MODERATION_KEYWORDS)
       setKeywordsError(error.message || 'Kunde inte läsa sparade sökord.')
     } finally {
       setKeywordsLoaded(true)
@@ -606,6 +616,7 @@ export default function AdminPanel({
             <h2 id="admin-moderation-title">Meddelanden att granska</h2>
             <p className="setting-help">
               Hitta textmeddelanden som innehåller något av dina sökord.
+              Standardorden är förinställda för alla administratörer.
               Sökorden sparas bara i den här webbläsaren.
             </p>
           </div>
@@ -638,15 +649,22 @@ export default function AdminPanel({
             {keywords.map((keyword) => (
               <li key={keyword}>
                 <span>{keyword}</span>
-                <button
-                  type="button"
-                  aria-label={`Ta bort sökordet ${keyword}`}
-                  onClick={() => setKeywords((previous) =>
-                    previous.filter((item) => item !== keyword)
-                  )}
-                >
-                  Ta bort
-                </button>
+                {DEFAULT_MODERATION_KEYWORDS.some(
+                  (defaultKeyword) =>
+                    defaultKeyword.toLocaleLowerCase() === keyword.toLocaleLowerCase()
+                ) ? (
+                  <span className="admin-keyword-default">Förinställt</span>
+                ) : (
+                  <button
+                    type="button"
+                    aria-label={`Ta bort sökordet ${keyword}`}
+                    onClick={() => setKeywords((previous) =>
+                      previous.filter((item) => item !== keyword)
+                    )}
+                  >
+                    Ta bort
+                  </button>
+                )}
               </li>
             ))}
           </ul>
