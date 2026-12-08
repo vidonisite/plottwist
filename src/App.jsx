@@ -119,6 +119,7 @@ export default function App() {
   const [restartingEveryone, setRestartingEveryone] = useState(false)
   const [globalRestartError, setGlobalRestartError] = useState('')
   const [globalRestartMessage, setGlobalRestartMessage] = useState('')
+  const [globalRestartUpdateError, setGlobalRestartUpdateError] = useState('')
   const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
   const [activeAdminPrank, setActiveAdminPrank] = useState(null)
 
@@ -267,6 +268,7 @@ export default function App() {
         if (!Number.isSafeInteger(restartVersion)) return
 
         // En administratör har begärt en omstart.
+        setGlobalRestartUpdateError('')
         setPendingGlobalRestart(true)
       }
     )
@@ -286,8 +288,65 @@ export default function App() {
     // ljudströmmen och WebRTC-anslutningen har stängts.
     if (voiceCall.call && voiceCall.call.status !== 'ended') return
 
-    window.location.reload()
-  }, [pendingGlobalRestart, voiceCall.call?.status])
+    let cancelled = false
+
+    async function updateAndRestart() {
+      try {
+        if (!('serviceWorker' in navigator)) {
+          window.location.reload()
+          return
+        }
+
+        const registration =
+          serviceWorkerRegistrationRef.current ||
+          await navigator.serviceWorker.getRegistration()
+
+        if (!registration) {
+          window.location.reload()
+          return
+        }
+
+        serviceWorkerRegistrationRef.current = registration
+
+        if (!registration.waiting) {
+          await registration.update()
+        }
+
+        const updateState = await waitForWaitingServiceWorker(registration)
+        if (cancelled) return
+
+        if (updateState === 'waiting') {
+          await updateServiceWorker()
+          return
+        }
+
+        if (updateState === 'timeout') {
+          throw new Error('Tidsgränsen för appuppdateringen överskreds.')
+        }
+
+        if (updateState === 'failed') {
+          throw new Error('Den nya service workern kunde inte installeras.')
+        }
+
+        window.location.reload()
+      } catch (error) {
+        if (cancelled) return
+
+        console.error('Kunde inte uppdatera appen före omstarten:', error)
+        setGlobalRestartUpdateError(
+          'Den senaste appversionen kunde inte hämtas. Kontrollera anslutningen, ' +
+          'försök igen eller starta om utan uppdatering.'
+        )
+        setPendingGlobalRestart(false)
+      }
+    }
+
+    void updateAndRestart()
+
+    return () => {
+      cancelled = true
+    }
+  }, [pendingGlobalRestart, voiceCall.call?.status, updateServiceWorker])
 
   const visibleEvent = getVisibleEvent(eventNow, profile?.admin === true)
 
@@ -1251,7 +1310,8 @@ export default function App() {
 
     const confirmed = window.confirm(
       'Är du säker på att du vill starta om PLOT TWIST för alla?\n\n' +
-      'Alla inloggade användare som har appen öppen kommer att behöva ladda om den. ' +
+      'Alla inloggade användare som har appen öppen får den senaste versionen ' +
+      'innan appen startas om. ' +
       'Pågående röstsamtal får avslutas först.'
     )
 
@@ -1260,6 +1320,7 @@ export default function App() {
     setRestartingEveryone(true)
     setGlobalRestartError('')
     setGlobalRestartMessage('')
+    setGlobalRestartUpdateError('')
 
     try {
       // Hämta den enda kontrollraden.
@@ -1295,7 +1356,7 @@ export default function App() {
       })
 
       setGlobalRestartMessage(
-        'Omstartssignalen har skickats till alla användare!'
+        'Uppdaterings- och omstartssignalen har skickats till alla användare!'
       )
 
       // Säkerställ att även administratören som skickade signalen
@@ -2492,7 +2553,39 @@ export default function App() {
           onDismiss={voiceCall.dismissCall}
         />
 
-        {needRefresh && !automaticUpdateStartedRef.current && (
+        {globalRestartUpdateError && (
+          <div className="pwa-update-card" role="alert">
+            <div className="pwa-update-icon" aria-hidden="true">!</div>
+
+            <div className="pwa-update-content">
+              <strong>Appen kunde inte uppdateras</strong>
+              <p>{globalRestartUpdateError}</p>
+              <div className="pwa-update-actions">
+                <button
+                  type="button"
+                  className="pwa-update-later"
+                  onClick={() => window.location.reload()}
+                >
+                  Starta om ändå
+                </button>
+                <button
+                  type="button"
+                  className="pwa-update-now"
+                  onClick={() => {
+                    setGlobalRestartUpdateError('')
+                    setPendingGlobalRestart(true)
+                  }}
+                >
+                  Försök igen
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {needRefresh &&
+          !globalRestartUpdateError &&
+          !automaticUpdateStartedRef.current && (
           <div className="pwa-update-card" role="status">
             <div className="pwa-update-icon">✳</div>
 

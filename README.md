@@ -133,10 +133,11 @@ den. Ingen ny tabell eller kolumn behövs.
 
 Adminpanelen öppnas med sköldikonen bredvid leaderboarden. Där kan administratörer
 granska textmeddelanden som matchar sökord, skicka en emoji-prank till användare
-som har appen öppen eller bara till andra administratörer, skicka omstartssignalen
-till alla och skapa PLOT TWIST-uppdateringar. En administratör kan skicka ett
-prank varannan minut. Emoji-pranken visas i sju sekunder och kan stängas tidigare.
-Modereringssökorden sparas lokalt i webbläsaren där de läggs till.
+som har appen öppen eller bara till andra administratörer, installera den senaste
+appversionen och starta om för alla samt skapa PLOT TWIST-uppdateringar. En
+administratör kan skicka ett prank varannan minut. Emoji-pranken visas i sju
+sekunder och kan stängas tidigare. Modereringssökorden sparas lokalt i webbläsaren
+där de läggs till.
 
 ### Grupphantering
 

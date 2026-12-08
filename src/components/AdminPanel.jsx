@@ -662,7 +662,8 @@ export default function AdminPanel({
         <div>
           <h2 id="admin-restart-title">Starta om för alla</h2>
           <p className="setting-help">
-            Skicka en omstartssignal till användare som har appen öppen.
+            Sök efter och installera den senaste appversionen innan appen startas om
+            för användare som har den öppen.
             Pågående röstsamtal får avslutas innan appen laddas om.
           </p>
         </div>
