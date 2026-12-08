@@ -52,6 +52,9 @@ import './App.css'
 const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
 const ADMIN_PRANK_CONVERSATION_ID = 'plot-twist-admin-pranks'
 const ADMIN_SCREEN_OVERLAY_STORAGE_KEY = 'plot-twist:admin-screen-overlay:v1'
+const ADMIN_SCREEN_OVERLAY_DEFAULT_OPACITY = 0.18
+const ADMIN_SCREEN_OVERLAY_MIN_OPACITY = 0.05
+const ADMIN_SCREEN_OVERLAY_MAX_OPACITY = 0.65
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
   'typing',
@@ -219,6 +222,11 @@ export default function App() {
     adminScreenOverlay.userId === currentUser?.$id
       ? adminScreenOverlay.color
       : ''
+  const activeAdminScreenOverlayOpacity =
+    profile?.admin === true &&
+    adminScreenOverlay.userId === currentUser?.$id
+      ? adminScreenOverlay.opacity
+      : ADMIN_SCREEN_OVERLAY_DEFAULT_OPACITY
 
   // =====================================
   // AUTOMATISK PWA-UPPDATERING
@@ -466,14 +474,28 @@ export default function App() {
     if (!currentUser?.$id || profile?.admin !== true) return
 
     let color = ''
+    let opacity = ADMIN_SCREEN_OVERLAY_DEFAULT_OPACITY
     setAdminScreenOverlayError('')
 
     try {
-      const savedColor = window.localStorage.getItem(
+      const storageKey =
         `${ADMIN_SCREEN_OVERLAY_STORAGE_KEY}:${currentUser.$id}`
+      const savedColor = window.localStorage.getItem(
+        storageKey
       )
+      const savedOpacity = Number(
+        window.localStorage.getItem(`${storageKey}:opacity`)
+      )
+
       if (savedColor && /^#[\da-f]{6}$/i.test(savedColor)) {
         color = savedColor
+      }
+      if (
+        Number.isFinite(savedOpacity) &&
+        savedOpacity >= ADMIN_SCREEN_OVERLAY_MIN_OPACITY &&
+        savedOpacity <= ADMIN_SCREEN_OVERLAY_MAX_OPACITY
+      ) {
+        opacity = savedOpacity
       }
     } catch (error) {
       console.error('Kunde inte läsa färgfiltret:', error)
@@ -482,7 +504,7 @@ export default function App() {
       )
     }
 
-    setAdminScreenOverlay({ userId: currentUser.$id, color })
+    setAdminScreenOverlay({ userId: currentUser.$id, color, opacity })
   }, [currentUser?.$id, profile?.admin])
 
   useEffect(() => {
@@ -1336,14 +1358,25 @@ export default function App() {
     setActiveView('camera')
   }
 
-  function handleAdminScreenOverlayChange(color) {
+  function handleAdminScreenOverlayChange(
+    color,
+    opacity = activeAdminScreenOverlayOpacity
+  ) {
     if (profile?.admin !== true || !currentUser?.$id) return
     if (color && !/^#[\da-f]{6}$/i.test(color)) {
       setAdminScreenOverlayError('Välj en giltig färg.')
       return
     }
+    if (
+      !Number.isFinite(opacity) ||
+      opacity < ADMIN_SCREEN_OVERLAY_MIN_OPACITY ||
+      opacity > ADMIN_SCREEN_OVERLAY_MAX_OPACITY
+    ) {
+      setAdminScreenOverlayError('Opaciteten måste vara mellan 5 och 65 %.')
+      return
+    }
 
-    setAdminScreenOverlay({ userId: currentUser.$id, color })
+    setAdminScreenOverlay({ userId: currentUser.$id, color, opacity })
     setAdminScreenOverlayError('')
 
     try {
@@ -1355,6 +1388,7 @@ export default function App() {
       } else {
         window.localStorage.removeItem(storageKey)
       }
+      window.localStorage.setItem(`${storageKey}:opacity`, String(opacity))
     } catch (error) {
       console.error('Kunde inte spara färgfiltret:', error)
       setAdminScreenOverlayError(
@@ -2590,7 +2624,10 @@ export default function App() {
           {activeAdminScreenOverlay && createPortal(
             <div
               className="admin-screen-color-overlay"
-              style={{ backgroundColor: activeAdminScreenOverlay }}
+              style={{
+                backgroundColor: activeAdminScreenOverlay,
+                opacity: activeAdminScreenOverlayOpacity,
+              }}
               aria-hidden="true"
             />,
             document.body

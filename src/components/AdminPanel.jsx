@@ -92,6 +92,7 @@ export default function AdminPanel({
   globalRestartError,
   globalRestartMessage,
   screenOverlayColor,
+  screenOverlayOpacity = 0.18,
   screenOverlayError,
   onScreenOverlayChange,
 }) {
@@ -118,6 +119,7 @@ export default function AdminPanel({
   const [prankCooldownError, setPrankCooldownError] = useState('')
   const [prankCooldownCheckAttempt, setPrankCooldownCheckAttempt] = useState(0)
   const [screenOverlaySelection, setScreenOverlaySelection] = useState('#8c52ff')
+  const [screenOverlayOpacityPercent, setScreenOverlayOpacityPercent] = useState(18)
 
   const keywordKey = useMemo(() => keywords.join('\u0000'), [keywords])
   const profilesByUserId = useMemo(
@@ -133,7 +135,8 @@ export default function AdminPanel({
 
   useEffect(() => {
     if (screenOverlayColor) setScreenOverlaySelection(screenOverlayColor)
-  }, [screenOverlayColor])
+    setScreenOverlayOpacityPercent(Math.round(screenOverlayOpacity * 100))
+  }, [screenOverlayColor, screenOverlayOpacity])
 
   useEffect(() => {
     let cancelled = false
@@ -669,8 +672,9 @@ export default function AdminPanel({
       <section className="settings-card admin-section" aria-labelledby="admin-screen-overlay-title">
         <h2 id="admin-screen-overlay-title">Färgfilter på skärmen</h2>
         <p className="setting-help">
-          Lägg ett diskret färglager över appen. Det påverkar inte tryck eller
-          andra interaktioner, och Twist-bilder och videor visas ovanpå lagret.
+          Lägg ett färglager över appen och justera dess opacitet. 5 % ger en
+          svag ton och 85 % en starkare. Det påverkar inte tryck eller andra
+          interaktioner, och Twist-bilder och videor visas ovanpå lagret.
           Filtret är bara aktivt för ditt konto i den här webbläsaren.
         </p>
         <div className="admin-screen-overlay-form">
@@ -683,18 +687,48 @@ export default function AdminPanel({
             onChange={(event) => {
               const nextColor = event.target.value
               setScreenOverlaySelection(nextColor)
-              if (screenOverlayColor) onScreenOverlayChange(nextColor)
+              if (screenOverlayColor) {
+                onScreenOverlayChange(nextColor, screenOverlayOpacity)
+              }
             }}
           />
           <button
             type="button"
             className="accent-button settings-update-button"
             onClick={() => onScreenOverlayChange(
-              screenOverlayColor ? '' : screenOverlaySelection
+              screenOverlayColor ? '' : screenOverlaySelection,
+              screenOverlayOpacity
             )}
           >
             {screenOverlayColor ? 'Stäng av färgfilter' : 'Slå på färgfilter'}
           </button>
+          <div className="admin-screen-overlay-opacity">
+            <label htmlFor="admin-screen-overlay-opacity">
+              Opacitet (5–85 %)
+            </label>
+            <div className="admin-screen-overlay-opacity-control">
+              <input
+                id="admin-screen-overlay-opacity"
+                type="range"
+                min="5"
+                max="85"
+                step="1"
+                value={screenOverlayOpacityPercent}
+                aria-valuetext={`${screenOverlayOpacityPercent}%`}
+                onChange={(event) => {
+                  const opacityPercent = Number(event.target.value)
+                  setScreenOverlayOpacityPercent(opacityPercent)
+                  onScreenOverlayChange(
+                    screenOverlayColor,
+                    opacityPercent / 100
+                  )
+                }}
+              />
+              <output htmlFor="admin-screen-overlay-opacity">
+                {screenOverlayOpacityPercent}%
+              </output>
+            </div>
+          </div>
         </div>
         {screenOverlayColor && (
           <p className="setting-help" role="status">Färgfilter är aktivt.</p>

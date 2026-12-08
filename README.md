@@ -136,7 +136,8 @@ granska textmeddelanden som matchar sökord, skicka en emoji-prank till använda
 som har appen öppen eller bara till andra administratörer, slå på ett lokalt
 färgfilter, installera den senaste appversionen och starta om för alla samt skapa
 PLOT TWIST-uppdateringar. Färgfilterinställningen sparas per admin i webbläsaren
-och påverkar inte interaktioner eller Twist-media. En administratör kan skicka
+och har en justerbar opacitet på 5–65 %. Det påverkar inte interaktioner
+eller Twist-media. En administratör kan skicka
 ett prank varannan minut. Emoji-pranken visas i sju sekunder och kan stängas
 tidigare. Modereringssökorden sparas lokalt i webbläsaren där de läggs till.
 
