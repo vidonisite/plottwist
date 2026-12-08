@@ -565,23 +565,36 @@ export default function AdminPanel({
       </div>
 
       {!activeSection && (
-        <nav className="admin-tool-grid" aria-label="Adminfunktioner">
-          {adminSections.map(({ id, title, description, Icon }) => (
-            <button
-              type="button"
-              className="admin-tool-card"
-              key={id}
-              onClick={() => setActiveSection(id)}
-              aria-label={`${title}: ${description}`}
-            >
-              <span className="admin-tool-icon" aria-hidden="true">
-                <Icon />
-              </span>
-              <span className="admin-tool-title">{title}</span>
-              <span className="admin-tool-description">{description}</span>
-            </button>
-          ))}
-        </nav>
+        <>
+          <nav className="admin-tool-grid" aria-label="Adminfunktioner">
+            {adminSections
+              .filter(({ id }) => id !== 'moderation')
+              .map(({ id, title, description, Icon }) => (
+                <button
+                  type="button"
+                  className="admin-tool-card"
+                  key={id}
+                  onClick={() => setActiveSection(id)}
+                  aria-label={`${title}: ${description}`}
+                >
+                  <span className="admin-tool-icon" aria-hidden="true">
+                    <Icon />
+                  </span>
+                  <span className="admin-tool-title">{title}</span>
+                  <span className="admin-tool-description">{description}</span>
+                </button>
+              ))}
+          </nav>
+          <button
+            type="button"
+            className="admin-moderation-shortcut"
+            onClick={() => setActiveSection('moderation')}
+          >
+            <MessageSquareText aria-hidden="true" />
+            <span>Meddelanden att granska</span>
+            <span className="admin-moderation-shortcut-hint">Öppna</span>
+          </button>
+        </>
       )}
 
       <section

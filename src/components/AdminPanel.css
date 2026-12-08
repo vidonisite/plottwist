@@ -48,7 +48,7 @@
 
 .admin-tool-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px;
   margin-top: 20px;
 }
@@ -109,6 +109,52 @@
   color: var(--text-subtle);
   font-size: 11px;
   line-height: 1.5;
+}
+
+.admin-moderation-shortcut {
+  display: flex;
+  width: 100%;
+  min-height: 48px;
+  align-items: center;
+  gap: 11px;
+  margin-top: 12px;
+  padding: 0 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    border-color .18s ease,
+    background .18s ease;
+}
+
+.admin-moderation-shortcut:hover,
+.admin-moderation-shortcut:focus-visible {
+  border-color: var(--purple);
+  background: var(--purple-soft);
+}
+
+.admin-moderation-shortcut:focus-visible {
+  outline: 2px solid var(--purple);
+  outline-offset: 3px;
+}
+
+.admin-moderation-shortcut > svg {
+  width: 18px;
+  height: 18px;
+  color: var(--purple-dark);
+}
+
+.admin-moderation-shortcut-hint {
+  margin-left: auto;
+  color: var(--text-subtle);
+  font-size: 10px;
+  font-weight: 600;
 }
 
 .admin-panel .admin-section {
@@ -367,13 +413,12 @@
 
 @media (max-width: 560px) {
   .admin-tool-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
 
   .admin-tool-card {
-    min-height: 150px;
-    padding: 14px;
+    min-height: 142px;
+    padding: 12px;
   }
 
   .admin-section-heading {
