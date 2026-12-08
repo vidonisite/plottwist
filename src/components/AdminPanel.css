@@ -109,6 +109,32 @@
   cursor: pointer;
 }
 
+.admin-screen-overlay-form {
+  display: grid;
+  grid-template-columns: auto 54px;
+  align-items: center;
+  gap: 8px 12px;
+}
+
+.admin-screen-overlay-form .accent-button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+.settings-card .admin-screen-overlay-color {
+  width: 54px;
+  height: 42px;
+  padding: 4px;
+  cursor: pointer;
+}
+
+.admin-screen-overlay-form .accent-button {
+  min-height: 42px;
+  margin: 0;
+  padding: 0 14px;
+  cursor: pointer;
+}
+
 .admin-inline-form input {
   height: 42px;
 }

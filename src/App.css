@@ -18,6 +18,15 @@
   text-align: center;
 }
 
+.admin-screen-color-overlay {
+  position: fixed;
+  z-index: 99998;
+  inset: 0;
+  opacity: 0.18;
+  pointer-events: none;
+  user-select: none;
+}
+
 .admin-prank-emoji {
   font-size: clamp(8rem, 35vw, 22rem);
   line-height: 1;

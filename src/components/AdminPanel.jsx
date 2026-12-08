@@ -91,6 +91,9 @@ export default function AdminPanel({
   pendingGlobalRestart,
   globalRestartError,
   globalRestartMessage,
+  screenOverlayColor,
+  screenOverlayError,
+  onScreenOverlayChange,
 }) {
   const [keywords, setKeywords] = useState([])
   const [keywordInput, setKeywordInput] = useState('')
@@ -114,6 +117,7 @@ export default function AdminPanel({
   const [checkingPrankCooldown, setCheckingPrankCooldown] = useState(true)
   const [prankCooldownError, setPrankCooldownError] = useState('')
   const [prankCooldownCheckAttempt, setPrankCooldownCheckAttempt] = useState(0)
+  const [screenOverlaySelection, setScreenOverlaySelection] = useState('#8c52ff')
 
   const keywordKey = useMemo(() => keywords.join('\u0000'), [keywords])
   const profilesByUserId = useMemo(
@@ -126,6 +130,10 @@ export default function AdminPanel({
   const prankCooldownLabel = `${Math.floor(prankCooldownSeconds / 60)}:${String(
     prankCooldownSeconds % 60
   ).padStart(2, '0')}`
+
+  useEffect(() => {
+    if (screenOverlayColor) setScreenOverlaySelection(screenOverlayColor)
+  }, [screenOverlayColor])
 
   useEffect(() => {
     let cancelled = false
@@ -656,6 +664,44 @@ export default function AdminPanel({
         )}
         {prankError && <p className="auth-error" role="alert">{prankError}</p>}
         {prankMessage && <p className="setting-help" role="status">{prankMessage}</p>}
+      </section>
+
+      <section className="settings-card admin-section" aria-labelledby="admin-screen-overlay-title">
+        <h2 id="admin-screen-overlay-title">Färgfilter på skärmen</h2>
+        <p className="setting-help">
+          Lägg ett diskret färglager över appen. Det påverkar inte tryck eller
+          andra interaktioner, och Twist-bilder och videor visas ovanpå lagret.
+          Filtret är bara aktivt för ditt konto i den här webbläsaren.
+        </p>
+        <div className="admin-screen-overlay-form">
+          <label htmlFor="admin-screen-overlay-color">Välj färg</label>
+          <input
+            id="admin-screen-overlay-color"
+            className="admin-screen-overlay-color"
+            type="color"
+            value={screenOverlaySelection}
+            onChange={(event) => {
+              const nextColor = event.target.value
+              setScreenOverlaySelection(nextColor)
+              if (screenOverlayColor) onScreenOverlayChange(nextColor)
+            }}
+          />
+          <button
+            type="button"
+            className="accent-button settings-update-button"
+            onClick={() => onScreenOverlayChange(
+              screenOverlayColor ? '' : screenOverlaySelection
+            )}
+          >
+            {screenOverlayColor ? 'Stäng av färgfilter' : 'Slå på färgfilter'}
+          </button>
+        </div>
+        {screenOverlayColor && (
+          <p className="setting-help" role="status">Färgfilter är aktivt.</p>
+        )}
+        {screenOverlayError && (
+          <p className="auth-error" role="alert">{screenOverlayError}</p>
+        )}
       </section>
 
       <section className="settings-card admin-section" aria-labelledby="admin-restart-title">

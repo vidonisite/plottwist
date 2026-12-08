@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Query } from 'appwrite'
 import { Gamepad2, Phone, ShieldCheck, Trophy } from 'lucide-react'
 import EventButton from './events/EventButton.jsx'
@@ -50,6 +51,7 @@ import './App.css'
 
 const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
 const ADMIN_PRANK_CONVERSATION_ID = 'plot-twist-admin-pranks'
+const ADMIN_SCREEN_OVERLAY_STORAGE_KEY = 'plot-twist:admin-screen-overlay:v1'
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
   'typing',
@@ -122,6 +124,11 @@ export default function App() {
   const [globalRestartUpdateError, setGlobalRestartUpdateError] = useState('')
   const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
   const [activeAdminPrank, setActiveAdminPrank] = useState(null)
+  const [adminScreenOverlay, setAdminScreenOverlay] = useState({
+    userId: null,
+    color: '',
+  })
+  const [adminScreenOverlayError, setAdminScreenOverlayError] = useState('')
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -207,6 +214,11 @@ export default function App() {
   const [twistScorePinned, setTwistScorePinned] = useState(false)
 
   const voiceCall = useVoiceCall(currentUser)
+  const activeAdminScreenOverlay =
+    profile?.admin === true &&
+    adminScreenOverlay.userId === currentUser?.$id
+      ? adminScreenOverlay.color
+      : ''
 
   // =====================================
   // AUTOMATISK PWA-UPPDATERING
@@ -449,6 +461,29 @@ export default function App() {
   useEffect(() => {
     profileRef.current = profile
   }, [profile])
+
+  useEffect(() => {
+    if (!currentUser?.$id || profile?.admin !== true) return
+
+    let color = ''
+    setAdminScreenOverlayError('')
+
+    try {
+      const savedColor = window.localStorage.getItem(
+        `${ADMIN_SCREEN_OVERLAY_STORAGE_KEY}:${currentUser.$id}`
+      )
+      if (savedColor && /^#[\da-f]{6}$/i.test(savedColor)) {
+        color = savedColor
+      }
+    } catch (error) {
+      console.error('Kunde inte läsa färgfiltret:', error)
+      setAdminScreenOverlayError(
+        'Färgfiltret kunde inte läsas från den här webbläsaren.'
+      )
+    }
+
+    setAdminScreenOverlay({ userId: currentUser.$id, color })
+  }, [currentUser?.$id, profile?.admin])
 
   useEffect(() => {
     chatsRef.current = chats
@@ -1299,6 +1334,33 @@ export default function App() {
     setProfile(result.profile)
     setAuthError('')
     setActiveView('camera')
+  }
+
+  function handleAdminScreenOverlayChange(color) {
+    if (profile?.admin !== true || !currentUser?.$id) return
+    if (color && !/^#[\da-f]{6}$/i.test(color)) {
+      setAdminScreenOverlayError('Välj en giltig färg.')
+      return
+    }
+
+    setAdminScreenOverlay({ userId: currentUser.$id, color })
+    setAdminScreenOverlayError('')
+
+    try {
+      const storageKey =
+        `${ADMIN_SCREEN_OVERLAY_STORAGE_KEY}:${currentUser.$id}`
+
+      if (color) {
+        window.localStorage.setItem(storageKey, color)
+      } else {
+        window.localStorage.removeItem(storageKey)
+      }
+    } catch (error) {
+      console.error('Kunde inte spara färgfiltret:', error)
+      setAdminScreenOverlayError(
+        'Färgfiltret är ändrat men kunde inte sparas i den här webbläsaren.'
+      )
+    }
   }
 
   // =====================================
@@ -2483,6 +2545,9 @@ export default function App() {
               pendingGlobalRestart={pendingGlobalRestart}
               globalRestartError={globalRestartError}
               globalRestartMessage={globalRestartMessage}
+              screenOverlayColor={activeAdminScreenOverlay}
+              screenOverlayError={adminScreenOverlayError}
+              onScreenOverlayChange={handleAdminScreenOverlayChange}
             />
           )}
 
@@ -2520,6 +2585,15 @@ export default function App() {
                 Prankad av admin {activeAdminPrank.adminName}
               </p>
             </div>
+          )}
+
+          {activeAdminScreenOverlay && createPortal(
+            <div
+              className="admin-screen-color-overlay"
+              style={{ backgroundColor: activeAdminScreenOverlay }}
+              aria-hidden="true"
+            />,
+            document.body
           )}
 
           {gameTransition && (
