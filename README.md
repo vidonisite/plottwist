@@ -132,9 +132,11 @@ aktiva pushprenumerationer. Endast användare som har aktiverat pushnotiser får
 den. Ingen ny tabell eller kolumn behövs.
 
 Adminpanelen öppnas med sköldikonen bredvid leaderboarden. Där kan administratörer
-granska textmeddelanden som matchar sökord, skicka omstartssignalen till alla
-och skapa PLOT TWIST-uppdateringar. Modereringssökorden sparas lokalt i
-webbläsaren där de läggs till.
+granska textmeddelanden som matchar sökord, skicka en emoji-prank till användare
+som har appen öppen eller bara till andra administratörer, skicka omstartssignalen
+till alla och skapa PLOT TWIST-uppdateringar. En administratör kan skicka ett
+prank varannan minut. Emoji-pranken visas i sju sekunder och kan stängas tidigare.
+Modereringssökorden sparas lokalt i webbläsaren där de läggs till.
 
 ### Grupphantering
 

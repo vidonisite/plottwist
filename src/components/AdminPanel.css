@@ -44,7 +44,8 @@
 
 .admin-secondary-button:disabled,
 .admin-inline-form button:disabled,
-.admin-update-footer button:disabled {
+.admin-update-footer button:disabled,
+.admin-prank-form button:disabled {
   opacity: 0.6;
   cursor: wait;
 }
@@ -57,14 +58,16 @@
 }
 
 .admin-inline-form,
-.admin-update-footer {
+.admin-update-footer,
+.admin-prank-form {
   display: flex;
   align-items: center;
   gap: 10px;
 }
 
 .admin-inline-form input,
-.admin-update-form textarea {
+.admin-update-form textarea,
+.admin-prank-form select {
   width: 100%;
   min-width: 0;
   box-sizing: border-box;
@@ -76,6 +79,34 @@
   background: var(--surface);
   font: inherit;
   font-size: 13px;
+}
+
+.admin-prank-form select {
+  height: 42px;
+  padding: 0 12px;
+}
+
+.admin-prank-field {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.admin-prank-form label {
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 750;
+}
+
+.admin-prank-form .accent-button {
+  min-height: 42px;
+  flex: 0 0 auto;
+  align-self: flex-end;
+  margin: 0;
+  padding: 0 14px;
+  cursor: pointer;
 }
 
 .admin-inline-form input {

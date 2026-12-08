@@ -3,6 +3,105 @@
   background: var(--background);
 }
 
+.admin-prank-overlay {
+  position: fixed;
+  z-index: 10000;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 20px;
+  padding: 24px;
+  color: #fff;
+  background: rgb(25 13 45 / 96%);
+  text-align: center;
+}
+
+.admin-prank-emoji {
+  font-size: clamp(8rem, 35vw, 22rem);
+  line-height: 1;
+  animation: admin-prank-shake 900ms cubic-bezier(.35, .05, .25, 1) both;
+}
+
+.admin-prank-overlay p {
+  margin: 0;
+  font-size: clamp(1.2rem, 4vw, 2rem);
+  font-weight: 800;
+  animation: admin-prank-bounce 650ms cubic-bezier(.2, .8, .25, 1.2) both;
+}
+
+@keyframes admin-prank-shake {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0);
+  }
+
+  12% {
+    transform: translateX(-14px) rotate(-5deg);
+  }
+
+  24% {
+    transform: translateX(14px) rotate(5deg);
+  }
+
+  36% {
+    transform: translateX(-11px) rotate(-4deg);
+  }
+
+  48% {
+    transform: translateX(10px) rotate(3deg);
+  }
+
+  60% {
+    transform: translateX(-6px) rotate(-2deg);
+  }
+
+  72% {
+    transform: translateX(4px) rotate(1deg);
+  }
+
+  84% {
+    transform: translateX(-2px) rotate(-.5deg);
+  }
+}
+
+@keyframes admin-prank-bounce {
+  0% {
+    opacity: 0;
+    transform: translateY(22px) scale(.92);
+  }
+
+  55% {
+    opacity: 1;
+    transform: translateY(-7px) scale(1.04);
+  }
+
+  78% {
+    transform: translateY(3px) scale(.99);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.admin-prank-dismiss {
+  position: absolute;
+  top: max(20px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(255 255 255 / 50%);
+  border-radius: 50%;
+  color: #fff;
+  background: transparent;
+  font-size: 30px;
+  line-height: 1;
+  cursor: pointer;
+}
+
 .app-shell {
   display: grid;
   grid-template-columns: 265px minmax(0, 1fr);
@@ -826,6 +925,11 @@
 
   .rank-climb-sparkle {
     display: none;
+  }
+
+  .admin-prank-emoji,
+  .admin-prank-overlay p {
+    animation: none;
   }
 
   .conversation-heading,

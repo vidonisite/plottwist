@@ -16,6 +16,9 @@ import './AdminPanel.css'
 
 const KEYWORDS_STORAGE_KEY = 'plot-twist:admin-moderation-keywords:v1'
 const UPDATE_CONVERSATION_ID = 'plot-twist-updates'
+const ADMIN_PRANK_CONVERSATION_ID = 'plot-twist-admin-pranks'
+const PRANK_EMOJIS = ['😂', '🤡', '😱', '🐸', '🦄', '🍌', '💩', '👻']
+const PRANK_COOLDOWN_MS = 2 * 60 * 1000
 
 async function listAllRows(tableId, filters = []) {
   const rows = []
@@ -101,12 +104,87 @@ export default function AdminPanel({
   const [sendingUpdate, setSendingUpdate] = useState(false)
   const [updateError, setUpdateError] = useState('')
   const [updateMessage, setUpdateMessage] = useState('')
+  const [prankEmoji, setPrankEmoji] = useState(PRANK_EMOJIS[0])
+  const [sendingPrank, setSendingPrank] = useState(false)
+  const [prankError, setPrankError] = useState('')
+  const [prankMessage, setPrankMessage] = useState('')
+  const [prankAudience, setPrankAudience] = useState('all')
+  const [prankCooldownUntil, setPrankCooldownUntil] = useState(0)
+  const [prankCooldownNow, setPrankCooldownNow] = useState(Date.now())
+  const [checkingPrankCooldown, setCheckingPrankCooldown] = useState(true)
+  const [prankCooldownError, setPrankCooldownError] = useState('')
+  const [prankCooldownCheckAttempt, setPrankCooldownCheckAttempt] = useState(0)
 
   const keywordKey = useMemo(() => keywords.join('\u0000'), [keywords])
   const profilesByUserId = useMemo(
     () => new Map(profiles.map((profile) => [profile.userId, profile])),
     [profiles]
   )
+  const prankCooldownSeconds = Math.ceil(
+    Math.max(0, prankCooldownUntil - prankCooldownNow) / 1000
+  )
+  const prankCooldownLabel = `${Math.floor(prankCooldownSeconds / 60)}:${String(
+    prankCooldownSeconds % 60
+  ).padStart(2, '0')}`
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPrankCooldown() {
+      setCheckingPrankCooldown(true)
+      setPrankCooldownError('')
+
+      try {
+        const response = await tablesDB.listRows({
+          databaseId: DATABASE_ID,
+          tableId: MESSAGES_TABLE_ID,
+          queries: [
+            Query.equal('conversationId', [ADMIN_PRANK_CONVERSATION_ID]),
+            Query.equal('senderId', [currentUser.$id]),
+            Query.equal('type', ['admin_prank']),
+            Query.orderDesc('$createdAt'),
+            Query.limit(1),
+          ],
+        })
+
+        if (cancelled) return
+
+        const latestPrank = response.rows[0]
+        const createdAt = Date.parse(latestPrank?.$createdAt || '')
+        setPrankCooldownUntil(
+          Number.isFinite(createdAt) ? createdAt + PRANK_COOLDOWN_MS : 0
+        )
+        setPrankCooldownNow(Date.now())
+      } catch (error) {
+        console.error('Kunde inte kontrollera prankens väntetid:', error)
+        if (!cancelled) {
+          setPrankCooldownError(
+            error.message || 'Kunde inte kontrollera väntetiden.'
+          )
+        }
+      } finally {
+        if (!cancelled) setCheckingPrankCooldown(false)
+      }
+    }
+
+    void loadPrankCooldown()
+
+    return () => {
+      cancelled = true
+    }
+  }, [currentUser.$id, prankCooldownCheckAttempt])
+
+  useEffect(() => {
+    if (!prankCooldownUntil) return
+
+    const interval = window.setInterval(() => {
+      const now = Date.now()
+      setPrankCooldownNow(now)
+      if (now >= prankCooldownUntil) setPrankCooldownUntil(0)
+    }, 1000)
+
+    return () => window.clearInterval(interval)
+  }, [prankCooldownUntil])
 
   useEffect(() => {
     try {
@@ -324,12 +402,97 @@ export default function AdminPanel({
     }
   }
 
+  async function sendPrank() {
+    if (sendingPrank) return
+
+    if (!PRANK_EMOJIS.includes(prankEmoji)) {
+      setPrankError('Välj en emoji från listan.')
+      return
+    }
+
+    setSendingPrank(true)
+    setPrankError('')
+    setPrankMessage('')
+
+    try {
+      const recentPranks = await tablesDB.listRows({
+        databaseId: DATABASE_ID,
+        tableId: MESSAGES_TABLE_ID,
+        queries: [
+          Query.equal('conversationId', [ADMIN_PRANK_CONVERSATION_ID]),
+          Query.equal('senderId', [currentUser.$id]),
+          Query.equal('type', ['admin_prank']),
+          Query.orderDesc('$createdAt'),
+          Query.limit(1),
+        ],
+      })
+      const lastPrankAt = Date.parse(recentPranks.rows[0]?.$createdAt || '')
+      const cooldownUntil = Number.isFinite(lastPrankAt)
+        ? lastPrankAt + PRANK_COOLDOWN_MS
+        : 0
+
+      if (cooldownUntil > Date.now()) {
+        setPrankCooldownUntil(cooldownUntil)
+        setPrankCooldownNow(Date.now())
+        setPrankError('Du måste vänta tills nedräkningen är klar innan du skickar igen.')
+        return
+      }
+
+      const audienceDescription = prankAudience === 'admins'
+        ? 'bara administratörer'
+        : 'alla användare'
+      if (!window.confirm(
+        `Visa den här emojin stort för ${audienceDescription} som har appen öppen?`
+      )) {
+        return
+      }
+
+      const createdPrank = await tablesDB.createRow({
+        databaseId: DATABASE_ID,
+        tableId: MESSAGES_TABLE_ID,
+        rowId: ID.unique(),
+        data: {
+          conversationId: ADMIN_PRANK_CONVERSATION_ID,
+          senderId: currentUser.$id,
+          text: JSON.stringify({
+            emoji: prankEmoji,
+            audience: prankAudience,
+            adminName:
+              profilesByUserId.get(currentUser.$id)?.username ||
+              currentUser.name ||
+              'Admin',
+          }),
+          type: 'admin_prank',
+        },
+        permissions: [
+          Permission.read(Role.users()),
+          Permission.update(Role.user(currentUser.$id)),
+          Permission.delete(Role.user(currentUser.$id)),
+        ],
+      })
+
+      const createdAt = Date.parse(createdPrank.$createdAt || '')
+      setPrankCooldownUntil(
+        (Number.isFinite(createdAt) ? createdAt : Date.now()) + PRANK_COOLDOWN_MS
+      )
+      setPrankCooldownNow(Date.now())
+      setPrankMessage(
+        `Pranken har skickats till ${audienceDescription} som har appen öppen.`
+      )
+    } catch (error) {
+      console.error('Kunde inte skicka adminpranken:', error)
+      setPrankError(error.message || 'Pranken kunde inte skickas.')
+    } finally {
+      setSendingPrank(false)
+    }
+  }
+
   return (
     <section className="workspace-view simple-view admin-panel">
       <div className="view-symbol purple-symbol" aria-hidden="true">⚙</div>
       <h1>Admin</h1>
       <p className="view-description">
-        Moderering, omstart och uppdateringar för PLOT TWIST.
+        Moderering, pranks, omstart och uppdateringar för PLOT TWIST.
       </p>
 
       <section className="settings-card admin-section" aria-labelledby="admin-moderation-title">
@@ -420,6 +583,79 @@ export default function AdminPanel({
             </article>
           ))}
         </div>
+      </section>
+
+      <section className="settings-card admin-section" aria-labelledby="admin-prank-title">
+        <h2 id="admin-prank-title">Skicka prank</h2>
+        <p className="setting-help">
+          Välj om pranken ska visas för alla användare eller bara admins.
+          Du kan skicka ett nytt prank två minuter efter det senaste.
+          Pranken försvinner automatiskt efter några sekunder.
+        </p>
+        <div className="admin-prank-form">
+          <div className="admin-prank-field">
+            <label htmlFor="admin-prank-audience">Mottagare</label>
+            <select
+              id="admin-prank-audience"
+              value={prankAudience}
+              onChange={(event) => setPrankAudience(event.target.value)}
+              disabled={sendingPrank}
+            >
+              <option value="all">Alla användare</option>
+              <option value="admins">Bara admins</option>
+            </select>
+          </div>
+          <div className="admin-prank-field">
+            <label htmlFor="admin-prank-emoji">Emoji</label>
+            <select
+              id="admin-prank-emoji"
+              value={prankEmoji}
+              onChange={(event) => setPrankEmoji(event.target.value)}
+              disabled={sendingPrank}
+            >
+              {PRANK_EMOJIS.map((emoji) => (
+                <option key={emoji} value={emoji}>{emoji}</option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="accent-button"
+            onClick={sendPrank}
+            disabled={
+              sendingPrank ||
+              checkingPrankCooldown ||
+              Boolean(prankCooldownError) ||
+              prankCooldownSeconds > 0
+            }
+          >
+            {sendingPrank
+              ? 'Skickar...'
+              : checkingPrankCooldown
+                ? 'Kontrollerar...'
+              : prankCooldownSeconds > 0
+                ? `Vänta ${prankCooldownLabel}`
+                : 'Skicka prank'}
+          </button>
+        </div>
+        {checkingPrankCooldown && (
+          <p className="setting-help">Kontrollerar väntetid...</p>
+        )}
+        {prankCooldownError && (
+          <div>
+            <p className="auth-error" role="alert">{prankCooldownError}</p>
+            <button
+              type="button"
+              className="accent-button admin-secondary-button"
+              onClick={() => setPrankCooldownCheckAttempt((attempt) => attempt + 1)}
+              disabled={checkingPrankCooldown}
+            >
+              Försök igen
+            </button>
+          </div>
+        )}
+        {prankError && <p className="auth-error" role="alert">{prankError}</p>}
+        {prankMessage && <p className="setting-help" role="status">{prankMessage}</p>}
       </section>
 
       <section className="settings-card admin-section" aria-labelledby="admin-restart-title">

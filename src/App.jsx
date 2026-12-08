@@ -49,6 +49,7 @@ import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
 import './App.css'
 
 const APP_CONTROL_TABLE_ID = '6b0fdb9c00364ccdcc59'
+const ADMIN_PRANK_CONVERSATION_ID = 'plot-twist-admin-pranks'
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
   'typing',
@@ -119,6 +120,7 @@ export default function App() {
   const [globalRestartError, setGlobalRestartError] = useState('')
   const [globalRestartMessage, setGlobalRestartMessage] = useState('')
   const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
+  const [activeAdminPrank, setActiveAdminPrank] = useState(null)
 
   const {
     needRefresh: [needRefresh, setNeedRefresh],
@@ -733,6 +735,35 @@ export default function App() {
         }
 
         if (!events.some((event) => event.endsWith('.create'))) return
+
+        if (
+          payload?.type === 'admin_prank' &&
+          payload.conversationId === ADMIN_PRANK_CONVERSATION_ID
+        ) {
+          try {
+            const prank = JSON.parse(payload.text)
+            if (
+              typeof prank.emoji === 'string' &&
+              typeof prank.adminName === 'string' &&
+              (prank.audience === undefined ||
+                prank.audience === 'all' ||
+                prank.audience === 'admins') &&
+              (prank.audience !== 'admins' ||
+                profileRef.current?.admin === true)
+            ) {
+              setActiveAdminPrank({
+                id: payload.$id,
+                emoji: prank.emoji,
+                adminName: prank.adminName,
+              })
+            }
+          } catch (error) {
+            console.error('Kunde inte läsa adminpranken:', error)
+          }
+
+          return
+        }
+
         if (!payload?.conversationId || !payload?.senderId || !payload?.$createdAt) return
 
         const updateChatActivity = (chat) => {
@@ -782,6 +813,16 @@ export default function App() {
 
     return () => unsubscribe()
   }, [currentUser?.$id])
+
+  useEffect(() => {
+    if (!activeAdminPrank) return
+
+    const timeout = window.setTimeout(() => {
+      setActiveAdminPrank(null)
+    }, 7000)
+
+    return () => window.clearTimeout(timeout)
+  }, [activeAdminPrank])
 
   useEffect(() => {
     if (!currentUser?.$id) return
@@ -2393,6 +2434,31 @@ export default function App() {
               }
               onClose={() => setSelectedLeaderboardUser(null)}
             />
+          )}
+
+          {activeAdminPrank && (
+            <div
+              key={activeAdminPrank.id}
+              className="admin-prank-overlay"
+              role="alertdialog"
+              aria-modal="true"
+              aria-labelledby="admin-prank-message"
+            >
+              <button
+                type="button"
+                className="admin-prank-dismiss"
+                onClick={() => setActiveAdminPrank(null)}
+                aria-label="Stäng prank"
+              >
+                ×
+              </button>
+              <span className="admin-prank-emoji" aria-hidden="true">
+                {activeAdminPrank.emoji}
+              </span>
+              <p id="admin-prank-message">
+                Prankad av admin {activeAdminPrank.adminName}
+              </p>
+            </div>
           )}
 
           {gameTransition && (
