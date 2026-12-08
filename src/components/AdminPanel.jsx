@@ -6,6 +6,14 @@ import {
   Role,
 } from 'appwrite'
 import {
+  ArrowLeft,
+  MessageSquareText,
+  Megaphone,
+  Palette,
+  RefreshCw,
+  Smile,
+} from 'lucide-react'
+import {
   CONVERSATION_MEMBERS_TABLE_ID,
   CONVERSATIONS_TABLE_ID,
   DATABASE_ID,
@@ -85,6 +93,7 @@ function displayDate(value) {
 
 export default function AdminPanel({
   currentUser,
+  adminUsername,
   profiles,
   onRestartForEveryone,
   restartingEveryone,
@@ -96,6 +105,7 @@ export default function AdminPanel({
   screenOverlayError,
   onScreenOverlayChange,
 }) {
+  const [activeSection, setActiveSection] = useState(null)
   const [keywords, setKeywords] = useState([])
   const [keywordInput, setKeywordInput] = useState('')
   const [keywordsLoaded, setKeywordsLoaded] = useState(false)
@@ -132,6 +142,38 @@ export default function AdminPanel({
   const prankCooldownLabel = `${Math.floor(prankCooldownSeconds / 60)}:${String(
     prankCooldownSeconds % 60
   ).padStart(2, '0')}`
+  const adminSections = [
+    {
+      id: 'moderation',
+      title: 'Meddelanden att granska',
+      description: 'Sök efter meddelanden med valda sökord.',
+      Icon: MessageSquareText,
+    },
+    {
+      id: 'prank',
+      title: 'Skicka prank',
+      description: 'Visa en stor emoji för användare eller admins.',
+      Icon: Smile,
+    },
+    {
+      id: 'overlay',
+      title: 'Färgfilter på skärmen',
+      description: 'Välj färg och opacitet för ett personligt filter.',
+      Icon: Palette,
+    },
+    {
+      id: 'restart',
+      title: 'Starta om för alla',
+      description: 'Uppdatera och starta om appen för alla.',
+      Icon: RefreshCw,
+    },
+    {
+      id: 'update',
+      title: 'PLOT TWIST-uppdatering',
+      description: 'Skapa ett pushutskick till prenumeranter.',
+      Icon: Megaphone,
+    },
+  ]
 
   useEffect(() => {
     if (screenOverlayColor) setScreenOverlaySelection(screenOverlayColor)
@@ -500,13 +542,52 @@ export default function AdminPanel({
 
   return (
     <section className="workspace-view simple-view admin-panel">
-      <div className="view-symbol purple-symbol" aria-hidden="true">⚙</div>
-      <h1>Admin</h1>
-      <p className="view-description">
-        Moderering, pranks, omstart och uppdateringar för PLOT TWIST.
-      </p>
+      <div className="admin-panel-header">
+        {activeSection && (
+          <button
+            type="button"
+            className="admin-back-button"
+            onClick={() => setActiveSection(null)}
+          >
+            <ArrowLeft aria-hidden="true" />
+            Tillbaka till admin
+          </button>
+        )}
+        <div className="view-symbol purple-symbol" aria-hidden="true">⚙</div>
+        <h1>
+          Admin – Adminpanel för {adminUsername || currentUser.name || 'admin'}
+        </h1>
+        {!activeSection && (
+          <p className="view-description">
+            Välj en funktion för att öppna den.
+          </p>
+        )}
+      </div>
 
-      <section className="settings-card admin-section" aria-labelledby="admin-moderation-title">
+      {!activeSection && (
+        <nav className="admin-tool-grid" aria-label="Adminfunktioner">
+          {adminSections.map(({ id, title, description, Icon }) => (
+            <button
+              type="button"
+              className="admin-tool-card"
+              key={id}
+              onClick={() => setActiveSection(id)}
+              aria-label={`${title}: ${description}`}
+            >
+              <span className="admin-tool-icon" aria-hidden="true">
+                <Icon />
+              </span>
+              <span className="admin-tool-title">{title}</span>
+              <span className="admin-tool-description">{description}</span>
+            </button>
+          ))}
+        </nav>
+      )}
+
+      <section
+        className={`settings-card admin-section${activeSection === 'moderation' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-moderation-title"
+      >
         <div className="admin-section-heading">
           <div>
             <h2 id="admin-moderation-title">Meddelanden att granska</h2>
@@ -596,7 +677,10 @@ export default function AdminPanel({
         </div>
       </section>
 
-      <section className="settings-card admin-section" aria-labelledby="admin-prank-title">
+      <section
+        className={`settings-card admin-section${activeSection === 'prank' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-prank-title"
+      >
         <h2 id="admin-prank-title">Skicka prank</h2>
         <p className="setting-help">
           Välj om pranken ska visas för alla användare eller bara admins.
@@ -669,7 +753,10 @@ export default function AdminPanel({
         {prankMessage && <p className="setting-help" role="status">{prankMessage}</p>}
       </section>
 
-      <section className="settings-card admin-section" aria-labelledby="admin-screen-overlay-title">
+      <section
+        className={`settings-card admin-section${activeSection === 'overlay' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-screen-overlay-title"
+      >
         <h2 id="admin-screen-overlay-title">Färgfilter på skärmen</h2>
         <p className="setting-help">
           Lägg ett färglager över appen och justera dess opacitet. 5 % ger en
@@ -738,7 +825,10 @@ export default function AdminPanel({
         )}
       </section>
 
-      <section className="settings-card admin-section" aria-labelledby="admin-restart-title">
+      <section
+        className={`settings-card admin-section${activeSection === 'restart' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-restart-title"
+      >
         <div>
           <h2 id="admin-restart-title">Starta om för alla</h2>
           <p className="setting-help">
@@ -761,7 +851,10 @@ export default function AdminPanel({
         {globalRestartError && <p className="auth-error" role="alert">{globalRestartError}</p>}
       </section>
 
-      <section className="settings-card admin-section" aria-labelledby="admin-update-title">
+      <section
+        className={`settings-card admin-section${activeSection === 'update' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-update-title"
+      >
         <h2 id="admin-update-title">PLOT TWIST-uppdatering</h2>
         <p className="setting-help">
           Skapa ett pushutskick via det befintliga `plot_twist_update`-flödet.

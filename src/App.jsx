@@ -2573,6 +2573,7 @@ export default function App() {
           {activeView === 'admin' && profile?.admin === true && (
             <AdminPanel
               currentUser={currentUser}
+              adminUsername={profile?.username}
               profiles={leaderboard}
               onRestartForEveryone={handleRestartForEveryone}
               restartingEveryone={restartingEveryone}
