@@ -72,14 +72,46 @@ const FILTERS = [
   { id: 'nolips', label: 'No Lips', symbol: '💋' },
   { id: 'dreamy', label: 'Dreamy', symbol: '✦' },
   { id: 'alien', label: 'Alien', symbol: '👽' },
+  { id: 'puzzle', label: 'Pussel', symbol: '🧩' },
 ]
 
 const SIZE = 640
+const PUZZLE_GRID_SIZE = 3
 const DETECTION_INTERVAL = 1000 / 30
 const MAX_RECORDING_TIME = 7000
 const HOLD_DELAY = 250
 const IMAGE_MATCH_SAMPLE_SIZE = 64
 const IMAGE_MATCH_MAX_AVERAGE_DIFFERENCE = 10
+
+function shuffle(items) {
+  const shuffled = [...items]
+
+  for (let index = shuffled.length - 1; index > 0; index -= 1) {
+    const swapIndex = Math.floor(Math.random() * (index + 1))
+    const currentItem = shuffled[index]
+    shuffled[index] = shuffled[swapIndex]
+    shuffled[swapIndex] = currentItem
+  }
+
+  return shuffled
+}
+
+function createPuzzleTiles() {
+  const tiles = shuffle(
+    Array.from(
+      { length: PUZZLE_GRID_SIZE ** 2 },
+      (_, index) => index
+    )
+  )
+
+  if (tiles.every((tile, index) => tile === index)) {
+    const firstTile = tiles[0]
+    tiles[0] = tiles[1]
+    tiles[1] = firstTile
+  }
+
+  return tiles
+}
 
 let cameraReferenceImagePromise
 
@@ -325,6 +357,9 @@ export default function Camera({
   const recordingStreamRef = useRef(null)
 
   const captureRef = useRef(null)
+  const puzzleCanvasRef = useRef(null)
+  const puzzleBoardRef = useRef(null)
+  const draggedPuzzleTileRef = useRef(null)
 
   const [cameraState, setCameraState] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
@@ -337,6 +372,12 @@ export default function Camera({
   const [captureTextPosition, setCaptureTextPosition] = useState(0.5)
   const [showCaptureTextEditor, setShowCaptureTextEditor] = useState(false)
   const [showCaptureSpeedControl, setShowCaptureSpeedControl] = useState(false)
+  const [puzzleCountdown, setPuzzleCountdown] = useState(null)
+  const [puzzleImageUrl, setPuzzleImageUrl] = useState('')
+  const [puzzleTiles, setPuzzleTiles] = useState(null)
+  const [selectedPuzzleTile, setSelectedPuzzleTile] = useState(null)
+  const [draggedPuzzleTile, setDraggedPuzzleTile] = useState(null)
+  const [hoveredPuzzleTile, setHoveredPuzzleTile] = useState(null)
 
   const [isRecording, setIsRecording] = useState(false)
   const [recordingTime, setRecordingTime] = useState(0)
@@ -354,7 +395,19 @@ export default function Camera({
   const [hasSent, setHasSent] = useState(false)
 
   const currentUserId = currentUser?.$id
-  const visibleFilters = FILTERS
+  const [visibleFilters] = useState(() => {
+    const noFilter = FILTERS.find((item) => item.id === 'none')
+    const newFilters = FILTERS.filter((item) => item.isNew)
+    const otherFilters = FILTERS.filter(
+      (item) => item.id !== 'none' && !item.isNew
+    )
+
+    return [
+      noFilter,
+      ...shuffle(newFilters),
+      ...shuffle(otherFilters),
+    ].filter(Boolean)
+  })
 
   useEffect(() => {
     onCameraActiveChange?.(
@@ -378,6 +431,66 @@ export default function Camera({
   useEffect(() => {
     captureRef.current = capture
   }, [capture])
+
+  useEffect(() => {
+    if (filter !== 'puzzle') {
+      setPuzzleCountdown(null)
+      setPuzzleTiles(null)
+      setSelectedPuzzleTile(null)
+      setPuzzleImageUrl('')
+    }
+  }, [filter])
+
+  useEffect(() => {
+    if (
+      cameraState !== 'live' ||
+      filter !== 'puzzle' ||
+      puzzleCountdown === null
+    ) {
+      return undefined
+    }
+
+    const timeout = window.setTimeout(() => {
+      if (puzzleCountdown > 0) {
+        setPuzzleCountdown(puzzleCountdown - 1)
+        return
+      }
+
+      const sourceCanvas = getVisibleCanvas()
+      if (!sourceCanvas?.width || !sourceCanvas?.height) {
+        setErrorMessage('Kamerabilden är inte redo ännu. Försök igen.')
+        setPuzzleCountdown(null)
+        return
+      }
+
+      const snapshotCanvas = document.createElement('canvas')
+      snapshotCanvas.width = sourceCanvas.width
+      snapshotCanvas.height = sourceCanvas.height
+
+      const context = snapshotCanvas.getContext('2d')
+      if (!context) {
+        setErrorMessage('Bilden kunde inte bearbetas. Försök igen.')
+        setPuzzleCountdown(null)
+        return
+      }
+
+      try {
+        context.drawImage(sourceCanvas, 0, 0)
+        const imageUrl = snapshotCanvas.toDataURL('image/jpeg', 0.92)
+        puzzleCanvasRef.current = snapshotCanvas
+        setPuzzleImageUrl(imageUrl)
+        setPuzzleTiles(createPuzzleTiles())
+        setErrorMessage('')
+      } catch (error) {
+        console.error('Pusselbilden kunde inte skapas:', error)
+        setErrorMessage('Pusselbilden kunde inte skapas. Försök igen.')
+      } finally {
+        setPuzzleCountdown(null)
+      }
+    }, puzzleCountdown === 0 ? 450 : 1000)
+
+    return () => window.clearTimeout(timeout)
+  }, [cameraState, filter, getVisibleCanvas, puzzleCountdown])
 
   useEffect(() => {
     if (captureVideoRef.current) {
@@ -420,9 +533,9 @@ export default function Camera({
       : canvasRef.current
   }, [])
 
-  const takePhoto = useCallback(() => {
+  const takePhoto = useCallback((sourceCanvasOverride) => {
     setCaptureNotice('')
-    const sourceCanvas = getVisibleCanvas()
+    const sourceCanvas = sourceCanvasOverride || getVisibleCanvas()
 
     if (!sourceCanvas) {
       setErrorMessage('Kamerabilden kunde inte hittas. Försök igen.')
@@ -1118,6 +1231,9 @@ export default function Camera({
     setHasSent(false)
     setErrorMessage('')
     setCameraState('live')
+    if (filter === 'puzzle') {
+      setPuzzleCountdown(3)
+    }
   }
 
   // Hämta bara accepterade kontakter när mottagarvyn öppnas.
@@ -1632,7 +1748,109 @@ export default function Camera({
     }
 
     setFilter(item.id)
+    if (item.id === 'puzzle') {
+      setPuzzleCountdown(3)
+    }
     setErrorMessage('')
+  }
+
+  function getPuzzleTileAtPosition(event) {
+    const board = puzzleBoardRef.current
+    if (!board) return null
+
+    const bounds = board.getBoundingClientRect()
+    if (
+      event.clientX < bounds.left ||
+      event.clientX >= bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY >= bounds.bottom
+    ) {
+      return null
+    }
+
+    const column = Math.max(
+      0,
+      Math.min(
+        PUZZLE_GRID_SIZE - 1,
+        Math.floor(((event.clientX - bounds.left) / bounds.width) * PUZZLE_GRID_SIZE)
+      )
+    )
+    const row = Math.max(
+      0,
+      Math.min(
+        PUZZLE_GRID_SIZE - 1,
+        Math.floor(((event.clientY - bounds.top) / bounds.height) * PUZZLE_GRID_SIZE)
+      )
+    )
+
+    return row * PUZZLE_GRID_SIZE + column
+  }
+
+  function swapPuzzleTiles(firstIndex, secondIndex) {
+    if (!puzzleTiles || firstIndex === secondIndex) return
+
+    const nextTiles = [...puzzleTiles]
+    const firstTile = nextTiles[firstIndex]
+    nextTiles[firstIndex] = nextTiles[secondIndex]
+    nextTiles[secondIndex] = firstTile
+    setPuzzleTiles(nextTiles)
+    setSelectedPuzzleTile(null)
+
+    if (nextTiles.every((tile, index) => tile === index)) {
+      const completedCanvas = puzzleCanvasRef.current
+      if (completedCanvas) {
+        takePhoto(completedCanvas)
+      } else {
+        setErrorMessage('Pusselbilden kunde inte hittas. Försök igen.')
+      }
+
+      setPuzzleTiles(null)
+      setPuzzleImageUrl('')
+      puzzleCanvasRef.current = null
+    }
+  }
+
+  function handlePuzzlePointerDown(event, index) {
+    event.preventDefault()
+    draggedPuzzleTileRef.current = index
+    setDraggedPuzzleTile(index)
+    setHoveredPuzzleTile(index)
+    puzzleBoardRef.current?.setPointerCapture(event.pointerId)
+  }
+
+  function handlePuzzlePointerMove(event) {
+    if (draggedPuzzleTileRef.current === null) return
+    setHoveredPuzzleTile(getPuzzleTileAtPosition(event))
+  }
+
+  function handlePuzzlePointerUp(event) {
+    const draggedIndex = draggedPuzzleTileRef.current
+    if (draggedIndex === null) return
+
+    const targetIndex = getPuzzleTileAtPosition(event)
+    draggedPuzzleTileRef.current = null
+    setDraggedPuzzleTile(null)
+    setHoveredPuzzleTile(null)
+
+    if (targetIndex !== null) {
+      swapPuzzleTiles(draggedIndex, targetIndex)
+    }
+  }
+
+  function handlePuzzlePointerCancel() {
+    draggedPuzzleTileRef.current = null
+    setDraggedPuzzleTile(null)
+    setHoveredPuzzleTile(null)
+  }
+
+  function handlePuzzleTileClick(event, index) {
+    if (event.detail !== 0 || !puzzleTiles) return
+
+    if (selectedPuzzleTile === null) {
+      setSelectedPuzzleTile(index)
+    } else {
+      swapPuzzleTiles(selectedPuzzleTile, index)
+    }
   }
 
   function handleTimeWarpClick(event) {
@@ -1659,6 +1877,11 @@ export default function Camera({
   function handleFilterPointerDown(event, item) {
     pointerClickHandledRef.current = true
 
+    if (item.id === 'puzzle') {
+      if (filter !== item.id) selectFilter(item)
+      return
+    }
+
     if (filter === item.id) {
       handleShutterPointerDown(event)
     } else {
@@ -1669,6 +1892,11 @@ export default function Camera({
   function handleFilterClick(item) {
     if (pointerClickHandledRef.current) {
       pointerClickHandledRef.current = false
+      return
+    }
+
+    if (item.id === 'puzzle') {
+      if (filter !== item.id) selectFilter(item)
       return
     }
 
@@ -2211,6 +2439,61 @@ export default function Camera({
                             width: `${recordingProgress}%`,
                           }}
                         />
+                      </div>
+                    </div>
+                  )}
+
+                  {puzzleCountdown !== null && (
+                    <div className="puzzle-countdown" role="status" aria-live="assertive">
+                      <span>Gör dig redo!</span>
+                      <strong>{puzzleCountdown}</strong>
+                    </div>
+                  )}
+
+                  {puzzleTiles && puzzleImageUrl && (
+                    <div className="puzzle-overlay">
+                      <p className="puzzle-instructions">
+                        Dra rutorna tills bilden blir hel
+                      </p>
+                      <div
+                        ref={puzzleBoardRef}
+                        className="puzzle-board"
+                        role="group"
+                        aria-label="Pussel med nio rutor"
+                        onPointerMove={handlePuzzlePointerMove}
+                        onPointerUp={handlePuzzlePointerUp}
+                        onPointerCancel={handlePuzzlePointerCancel}
+                      >
+                        {puzzleTiles.map((tile, index) => (
+                          <button
+                            key={index}
+                            type="button"
+                            className={`puzzle-tile${
+                              draggedPuzzleTile === index ? ' is-dragged' : ''
+                            }${
+                              hoveredPuzzleTile === index ? ' is-hovered' : ''
+                            }${
+                              selectedPuzzleTile === index ? ' is-selected' : ''
+                            }`}
+                            style={{
+                              backgroundImage: `url("${puzzleImageUrl}")`,
+                              backgroundPosition: `${
+                                (tile % PUZZLE_GRID_SIZE) * 50
+                              }% ${
+                                Math.floor(tile / PUZZLE_GRID_SIZE) * 50
+                              }%`,
+                            }}
+                            aria-label={`Pusselruta ${index + 1}, bilddel ${
+                              tile + 1
+                            }`}
+                            onPointerDown={(event) =>
+                              handlePuzzlePointerDown(event, index)
+                            }
+                            onClick={(event) =>
+                              handlePuzzleTileClick(event, index)
+                            }
+                          />
+                        ))}
                       </div>
                     </div>
                   )}
