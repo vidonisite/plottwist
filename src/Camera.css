@@ -350,6 +350,19 @@
   text-align: center;
 }
 
+.camera-notice {
+  max-width: 460px;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 12px;
+  background: rgba(36, 19, 45, 0.92);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 13px;
+  line-height: 1.45;
+  text-align: center;
+}
+
 .camera-close-button {
   padding: 9px 15px;
   border: 1px solid rgba(255, 255, 255, 0.15);

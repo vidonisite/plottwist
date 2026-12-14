@@ -43,6 +43,10 @@ import AvatarBuilder from './components/AvatarBuilder.jsx'
 import FeatureAnnouncement from './components/FeatureAnnouncement.jsx'
 import LeaderboardScoreDetails from './components/LeaderboardScoreDetails.jsx'
 import AdminPanel from './components/AdminPanel.jsx'
+import {
+  CAMERA_IMAGE_NOTICE_CONVERSATION_ID,
+  CAMERA_IMAGE_NOTICE_TYPE,
+} from './lib/cameraImageNotice.js'
 import { addLatestMessageTimes } from './lib/groupMembers.js'
 import useVoiceCall from './hooks/useVoiceCall.js'
 import VoiceCallOverlay from './components/VoiceCallOverlay.jsx'
@@ -127,6 +131,7 @@ export default function App() {
   const [globalRestartUpdateError, setGlobalRestartUpdateError] = useState('')
   const [pendingGlobalRestart, setPendingGlobalRestart] = useState(false)
   const [activeAdminPrank, setActiveAdminPrank] = useState(null)
+  const [cameraImageNotice, setCameraImageNotice] = useState('')
   const [adminScreenOverlay, setAdminScreenOverlay] = useState({
     userId: null,
     color: '',
@@ -293,7 +298,10 @@ export default function App() {
       }
     )
 
-    return () => unsubscribe()
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
   }, [currentUser?.$id])
 
   // =====================================
@@ -839,6 +847,35 @@ export default function App() {
   useEffect(() => {
     if (!currentUser?.$id) return
 
+    let cancelled = false
+
+    async function loadCameraImageNotice() {
+      try {
+        const response = await tablesDB.listRows({
+          databaseId: DATABASE_ID,
+          tableId: MESSAGES_TABLE_ID,
+          queries: [
+            Query.equal('conversationId', [CAMERA_IMAGE_NOTICE_CONVERSATION_ID]),
+            Query.equal('type', [CAMERA_IMAGE_NOTICE_TYPE]),
+            Query.orderDesc('$createdAt'),
+            Query.limit(1),
+          ],
+        })
+
+        if (!cancelled) {
+          setCameraImageNotice(
+            typeof response.rows[0]?.text === 'string'
+              ? response.rows[0].text
+              : ''
+          )
+        }
+      } catch (error) {
+        console.error('Kunde inte läsa kamerameddelandet:', error)
+      }
+    }
+
+    void loadCameraImageNotice()
+
     const unsubscribe = client.subscribe(
       `databases.${DATABASE_ID}.tables.${MESSAGES_TABLE_ID}.rows`,
       ({ events = [], payload }) => {
@@ -851,6 +888,16 @@ export default function App() {
         }
 
         if (!events.some((event) => event.endsWith('.create'))) return
+
+        if (
+          payload?.type === CAMERA_IMAGE_NOTICE_TYPE &&
+          payload.conversationId === CAMERA_IMAGE_NOTICE_CONVERSATION_ID
+        ) {
+          setCameraImageNotice(
+            typeof payload.text === 'string' ? payload.text : ''
+          )
+          return
+        }
 
         if (
           payload?.type === 'admin_prank' &&
@@ -927,7 +974,10 @@ export default function App() {
       }
     )
 
-    return () => unsubscribe()
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
   }, [currentUser?.$id])
 
   useEffect(() => {
@@ -2120,6 +2170,7 @@ export default function App() {
               >
                 <Camera
                   currentUser={currentUser}
+                  cameraImageNotice={cameraImageNotice}
                   onScore={awardTwistScore}
                   onCameraActiveChange={setIsChristmasCameraActive}
                   onHangPhoto={activeChristmasEvent ? setChristmasTreePhoto : undefined}

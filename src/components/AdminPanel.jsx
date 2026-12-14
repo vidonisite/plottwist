@@ -20,6 +20,10 @@ import {
   MESSAGES_TABLE_ID,
   tablesDB,
 } from '../lib/appwrite.js'
+import {
+  CAMERA_IMAGE_NOTICE_CONVERSATION_ID,
+  CAMERA_IMAGE_NOTICE_TYPE,
+} from '../lib/cameraImageNotice.js'
 import './AdminPanel.css'
 
 const KEYWORDS_STORAGE_KEY = 'plot-twist:admin-moderation-keywords:v1'
@@ -131,6 +135,10 @@ export default function AdminPanel({
   const [prankCooldownCheckAttempt, setPrankCooldownCheckAttempt] = useState(0)
   const [screenOverlaySelection, setScreenOverlaySelection] = useState('#8c52ff')
   const [screenOverlayOpacityPercent, setScreenOverlayOpacityPercent] = useState(18)
+  const [cameraImageNotice, setCameraImageNotice] = useState('')
+  const [savingCameraImageNotice, setSavingCameraImageNotice] = useState(false)
+  const [cameraImageNoticeError, setCameraImageNoticeError] = useState('')
+  const [cameraImageNoticeMessage, setCameraImageNoticeMessage] = useState('')
 
   const keywordKey = useMemo(() => keywords.join('\u0000'), [keywords])
   const profilesByUserId = useMemo(
@@ -163,6 +171,12 @@ export default function AdminPanel({
       Icon: Palette,
     },
     {
+      id: 'camera-notice',
+      title: 'Meddelande vid kamerabilden',
+      description: 'Skriv ett meddelande som visas när fotot matchar bilden.',
+      Icon: MessageSquareText,
+    },
+    {
       id: 'restart',
       title: 'Starta om för alla',
       description: 'Uppdatera och starta om appen för alla.',
@@ -180,6 +194,48 @@ export default function AdminPanel({
     if (screenOverlayColor) setScreenOverlaySelection(screenOverlayColor)
     setScreenOverlayOpacityPercent(Math.round(screenOverlayOpacity * 100))
   }, [screenOverlayColor, screenOverlayOpacity])
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadCameraImageNotice() {
+      setCameraImageNoticeError('')
+
+      try {
+        const response = await tablesDB.listRows({
+          databaseId: DATABASE_ID,
+          tableId: MESSAGES_TABLE_ID,
+          queries: [
+            Query.equal('conversationId', [CAMERA_IMAGE_NOTICE_CONVERSATION_ID]),
+            Query.equal('type', [CAMERA_IMAGE_NOTICE_TYPE]),
+            Query.orderDesc('$createdAt'),
+            Query.limit(1),
+          ],
+        })
+
+        if (!cancelled) {
+          setCameraImageNotice(
+            typeof response.rows[0]?.text === 'string'
+              ? response.rows[0].text
+              : ''
+          )
+        }
+      } catch (error) {
+        console.error('Kunde inte läsa kamerameddelandet:', error)
+        if (!cancelled) {
+          setCameraImageNoticeError(
+            error.message || 'Kunde inte läsa kamerameddelandet.'
+          )
+        }
+      }
+    }
+
+    void loadCameraImageNotice()
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     let cancelled = false
@@ -462,6 +518,52 @@ export default function AdminPanel({
       setUpdateError(error.message || 'Uppdateringen kunde inte skapas.')
     } finally {
       setSendingUpdate(false)
+    }
+  }
+
+  async function saveCameraImageNotice(event) {
+    event.preventDefault()
+    if (savingCameraImageNotice) return
+
+    const text = cameraImageNotice.trim()
+    if (text.length > 200) {
+      setCameraImageNoticeError('Meddelandet får vara högst 200 tecken.')
+      return
+    }
+
+    setSavingCameraImageNotice(true)
+    setCameraImageNoticeError('')
+    setCameraImageNoticeMessage('')
+
+    try {
+      await tablesDB.createRow({
+        databaseId: DATABASE_ID,
+        tableId: MESSAGES_TABLE_ID,
+        rowId: ID.unique(),
+        data: {
+          conversationId: CAMERA_IMAGE_NOTICE_CONVERSATION_ID,
+          senderId: currentUser.$id,
+          text,
+          type: CAMERA_IMAGE_NOTICE_TYPE,
+        },
+        permissions: [
+          Permission.read(Role.users()),
+          Permission.update(Role.user(currentUser.$id)),
+          Permission.delete(Role.user(currentUser.$id)),
+        ],
+      })
+
+      setCameraImageNotice(text)
+      setCameraImageNoticeMessage(
+        text
+          ? 'Meddelandet har sparats för alla användare.'
+          : 'Meddelandet har stängts av.'
+      )
+    } catch (error) {
+      console.error('Kunde inte spara kamerameddelandet:', error)
+      setCameraImageNoticeError(error.message || 'Meddelandet kunde inte sparas.')
+    } finally {
+      setSavingCameraImageNotice(false)
     }
   }
 
@@ -853,6 +955,48 @@ export default function AdminPanel({
         )}
         {screenOverlayError && (
           <p className="auth-error" role="alert">{screenOverlayError}</p>
+        )}
+      </section>
+
+      <section
+        className={`settings-card admin-section${activeSection === 'camera-notice' ? '' : ' admin-section--hidden'}`}
+        aria-labelledby="admin-camera-notice-title"
+      >
+        <h2 id="admin-camera-notice-title">Meddelande vid kamerabilden</h2>
+        <p className="setting-help">
+          Meddelandet visas som en liten notis när ett taget foto matchar
+          Kamerabild.jpg. Lämna tomt och spara för att stänga av notisen.
+        </p>
+        <form
+          className="admin-keyword-form"
+          onSubmit={saveCameraImageNotice}
+        >
+          <label htmlFor="admin-camera-image-notice">
+            Meddelandet (högst 200 tecken)
+          </label>
+          <div className="admin-inline-form">
+            <input
+              id="admin-camera-image-notice"
+              value={cameraImageNotice}
+              onChange={(event) => setCameraImageNotice(event.target.value)}
+              maxLength={200}
+              placeholder="Skriv meddelandet..."
+              disabled={savingCameraImageNotice}
+            />
+            <button
+              type="submit"
+              className="accent-button"
+              disabled={savingCameraImageNotice}
+            >
+              {savingCameraImageNotice ? 'Sparar...' : 'Spara'}
+            </button>
+          </div>
+        </form>
+        {cameraImageNoticeError && (
+          <p className="auth-error" role="alert">{cameraImageNoticeError}</p>
+        )}
+        {cameraImageNoticeMessage && (
+          <p className="setting-help" role="status">{cameraImageNoticeMessage}</p>
         )}
       </section>
 

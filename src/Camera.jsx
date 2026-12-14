@@ -43,6 +43,7 @@ import ProfileAvatar from './components/ProfileAvatar.jsx'
 import ProfileUsername from './components/ProfileUsername.jsx'
 import GroupAvatar from './components/GroupAvatar.jsx'
 import { addLatestMessageTimes } from './lib/groupMembers.js'
+import cameraReferenceImageUrl from './assets/Kamerabild.jpg'
 
 import './Camera.css'
 
@@ -77,6 +78,97 @@ const SIZE = 640
 const DETECTION_INTERVAL = 1000 / 30
 const MAX_RECORDING_TIME = 7000
 const HOLD_DELAY = 250
+const IMAGE_MATCH_SAMPLE_SIZE = 64
+const IMAGE_MATCH_MAX_AVERAGE_DIFFERENCE = 10
+
+let cameraReferenceImagePromise
+
+function loadCameraReferenceImage() {
+  if (!cameraReferenceImagePromise) {
+    cameraReferenceImagePromise = new Promise((resolve, reject) => {
+      const image = new Image()
+      image.onload = () => resolve(image)
+      image.onerror = () => reject(new Error('Referensbilden kunde inte läsas.'))
+      image.src = cameraReferenceImageUrl
+    })
+  }
+
+  return cameraReferenceImagePromise
+}
+
+async function matchesCameraReference(sourceCanvas) {
+  const referenceImage = await loadCameraReferenceImage()
+  const sampleCanvas = document.createElement('canvas')
+  sampleCanvas.width = IMAGE_MATCH_SAMPLE_SIZE
+  sampleCanvas.height = IMAGE_MATCH_SAMPLE_SIZE
+
+  const context = sampleCanvas.getContext('2d', { willReadFrequently: true })
+  if (!context) {
+    throw new Error('Bilden kunde inte jämföras med referensbilden.')
+  }
+
+  context.drawImage(
+    sourceCanvas,
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  )
+  const capturedPixels = context.getImageData(
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  ).data
+
+  context.setTransform(-1, 0, 0, 1, IMAGE_MATCH_SAMPLE_SIZE, 0)
+  context.drawImage(
+    sourceCanvas,
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  )
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  const mirroredPixels = context.getImageData(
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  ).data
+
+  context.clearRect(0, 0, IMAGE_MATCH_SAMPLE_SIZE, IMAGE_MATCH_SAMPLE_SIZE)
+  context.drawImage(
+    referenceImage,
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  )
+  const referencePixels = context.getImageData(
+    0,
+    0,
+    IMAGE_MATCH_SAMPLE_SIZE,
+    IMAGE_MATCH_SAMPLE_SIZE
+  ).data
+
+  function averageDifference(pixels) {
+    let difference = 0
+
+    for (let index = 0; index < pixels.length; index += 4) {
+      difference += Math.abs(pixels[index] - referencePixels[index])
+      difference += Math.abs(pixels[index + 1] - referencePixels[index + 1])
+      difference += Math.abs(pixels[index + 2] - referencePixels[index + 2])
+    }
+
+    return difference / (pixels.length / 4 * 3)
+  }
+
+  return Math.min(
+    averageDifference(capturedPixels),
+    averageDifference(mirroredPixels)
+  ) <= IMAGE_MATCH_MAX_AVERAGE_DIFFERENCE
+}
 
 function clearCanvas(canvas) {
   if (!canvas) return
@@ -198,6 +290,7 @@ async function stableId(value) {
 
 export default function Camera({
   currentUser,
+  cameraImageNotice = '',
   onScore,
   onHangPhoto,
   onCameraActiveChange,
@@ -235,6 +328,7 @@ export default function Camera({
 
   const [cameraState, setCameraState] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
+  const [captureNotice, setCaptureNotice] = useState('')
   const [filter, setFilter] = useState('none')
   const [selectedEmoji, setSelectedEmoji] = useState('😍')
   const [capture, setCapture] = useState(null)
@@ -297,6 +391,13 @@ export default function Camera({
     }
   }, [showCaptureTextEditor])
 
+  useEffect(() => {
+    if (!captureNotice) return undefined
+
+    const timeout = window.setTimeout(() => setCaptureNotice(''), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [captureNotice])
+
   const stopRecordingTimers = useCallback(() => {
     window.clearTimeout(holdTimerRef.current)
     window.clearTimeout(recordingTimerRef.current)
@@ -320,6 +421,7 @@ export default function Camera({
   }, [])
 
   const takePhoto = useCallback(() => {
+    setCaptureNotice('')
     const sourceCanvas = getVisibleCanvas()
 
     if (!sourceCanvas) {
@@ -360,7 +462,7 @@ export default function Camera({
     }
 
     exportCanvas.toBlob(
-      (blob) => {
+      async (blob) => {
         if (!blob || blob.size === 0) {
           console.error('Bilden blev tom vid export:', {
             sourceWidth: sourceCanvas.width,
@@ -371,6 +473,14 @@ export default function Camera({
           })
           setErrorMessage('Bilden blev tom. Försök ta bilden igen.')
           return
+        }
+
+        let isReferenceImage = false
+        try {
+          isReferenceImage = await matchesCameraReference(exportCanvas)
+        } catch (error) {
+          console.error('Kunde inte jämföra fotot med referensbilden:', error)
+          setErrorMessage('Fotot kunde inte kontrolleras mot referensbilden.')
         }
 
         console.log('FOTO SKAPAT:', blob.size, blob.type)
@@ -388,11 +498,15 @@ export default function Camera({
         setSendMessage('')
         setShowRecipients(false)
         setCameraState('preview')
+
+        if (isReferenceImage && cameraImageNotice.trim()) {
+          setCaptureNotice(cameraImageNotice.trim())
+        }
       },
       'image/jpeg',
       0.92
     )
-  }, [getVisibleCanvas])
+  }, [cameraImageNotice, getVisibleCanvas])
 
   const finishRecording = useCallback(() => {
     stopRecordingTimers()
@@ -2182,6 +2296,12 @@ export default function Camera({
         {errorMessage && (
           <p className="camera-error" role="alert">
             {errorMessage}
+          </p>
+        )}
+
+        {captureNotice && (
+          <p className="camera-notice" role="status">
+            {captureNotice}
           </p>
         )}
 
