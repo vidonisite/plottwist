@@ -442,6 +442,47 @@ export default function Camera({
   }, [filter])
 
   useEffect(() => {
+    if (captureVideoRef.current) {
+      captureVideoRef.current.playbackRate = capturePlaybackRate
+    }
+  }, [capture, capturePlaybackRate])
+
+  useEffect(() => {
+    if (showCaptureTextEditor) {
+      captureTextEditorRef.current?.focus()
+    }
+  }, [showCaptureTextEditor])
+
+  useEffect(() => {
+    if (!captureNotice) return undefined
+
+    const timeout = window.setTimeout(() => setCaptureNotice(''), 5000)
+    return () => window.clearTimeout(timeout)
+  }, [captureNotice])
+
+  const stopRecordingTimers = useCallback(() => {
+    window.clearTimeout(holdTimerRef.current)
+    window.clearTimeout(recordingTimerRef.current)
+
+    holdTimerRef.current = null
+    recordingTimerRef.current = null
+  }, [])
+
+  const releaseRecordingStream = useCallback(() => {
+    recordingStreamRef.current?.getTracks().forEach((track) => {
+      track.stop()
+    })
+
+    recordingStreamRef.current = null
+  }, [])
+
+  const getVisibleCanvas = useCallback(() => {
+    return ['glam', 'nolips', 'big-nose', 'sad'].includes(filterRef.current)
+      ? makeupCanvasRef.current
+      : canvasRef.current
+  }, [])
+
+  useEffect(() => {
     if (
       cameraState !== 'live' ||
       filter !== 'puzzle' ||
@@ -491,47 +532,6 @@ export default function Camera({
 
     return () => window.clearTimeout(timeout)
   }, [cameraState, filter, getVisibleCanvas, puzzleCountdown])
-
-  useEffect(() => {
-    if (captureVideoRef.current) {
-      captureVideoRef.current.playbackRate = capturePlaybackRate
-    }
-  }, [capture, capturePlaybackRate])
-
-  useEffect(() => {
-    if (showCaptureTextEditor) {
-      captureTextEditorRef.current?.focus()
-    }
-  }, [showCaptureTextEditor])
-
-  useEffect(() => {
-    if (!captureNotice) return undefined
-
-    const timeout = window.setTimeout(() => setCaptureNotice(''), 5000)
-    return () => window.clearTimeout(timeout)
-  }, [captureNotice])
-
-  const stopRecordingTimers = useCallback(() => {
-    window.clearTimeout(holdTimerRef.current)
-    window.clearTimeout(recordingTimerRef.current)
-
-    holdTimerRef.current = null
-    recordingTimerRef.current = null
-  }, [])
-
-  const releaseRecordingStream = useCallback(() => {
-    recordingStreamRef.current?.getTracks().forEach((track) => {
-      track.stop()
-    })
-
-    recordingStreamRef.current = null
-  }, [])
-
-  const getVisibleCanvas = useCallback(() => {
-    return ['glam', 'nolips', 'big-nose', 'sad'].includes(filterRef.current)
-      ? makeupCanvasRef.current
-      : canvasRef.current
-  }, [])
 
   const takePhoto = useCallback((sourceCanvasOverride) => {
     setCaptureNotice('')
