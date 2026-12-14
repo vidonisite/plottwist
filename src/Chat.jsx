@@ -35,6 +35,7 @@ export default function Chat({
   const [errorMessage, setErrorMessage] = useState('')
   const [newMessagesCount, setNewMessagesCount] = useState(0)
   const [showTwistCamera, setShowTwistCamera] = useState(false)
+  const [cameraInitialFilter, setCameraInitialFilter] = useState('none')
   const [acceptingGameInviteId, setAcceptingGameInviteId] = useState(null)
   const [requestedTwistId, setRequestedTwistId] = useState(null)
   const [typingUsers, setTypingUsers] = useState([])
@@ -58,6 +59,11 @@ export default function Chat({
 
   const requestOpenTwist = useCallback((messageId) => {
     setRequestedTwistId(messageId)
+  }, [])
+
+  const openTwistCamera = useCallback((filter = 'none') => {
+    setCameraInitialFilter(filter)
+    setShowTwistCamera(true)
   }, [])
 
   const clearTwistOpenRequest = useCallback((messageId) => {
@@ -1024,6 +1030,7 @@ export default function Chat({
                           openRequested={requestedTwistId === message.$id}
                           onOpenRequestHandled={clearTwistOpenRequest}
                           onOpenNextTwist={requestOpenTwist}
+                          onOpenFilter={openTwistCamera}
                           onScore={onScore}
                         />
                       ) : (
@@ -1178,7 +1185,7 @@ export default function Chat({
         <button
           type="button"
           className="message-camera-button"
-          onClick={() => setShowTwistCamera(true)}
+          onClick={() => openTwistCamera()}
           disabled={!conversationId || !currentUserId}
           aria-label="Skicka en Twist"
           title="Skicka en Twist"
@@ -1224,6 +1231,7 @@ export default function Chat({
           <Camera
             currentUser={currentUser}
             targetConversation={chat}
+            initialFilter={cameraInitialFilter}
             onClose={() => setShowTwistCamera(false)}
           />
         </div>

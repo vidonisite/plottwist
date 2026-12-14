@@ -1,0 +1,25 @@
+export const CAMERA_FILTERS = [
+  {
+    id: 'thermal-vision',
+    label: 'Värmekamera',
+    symbol: '🌡️',
+  },
+  { id: 'none', label: 'No filter', symbol: ' ' },
+  { id: 'kaleidoscope', label: 'Kalejdoskop', symbol: '🪞' },
+  { id: 'time-warp', label: 'Time Warp Scan', symbol: '⏳' },
+  {
+    id: 'rainbow-mouth',
+    label: 'Regnbåge ur munnen',
+    symbol: '🌈',
+  },
+  { id: 'emoji', label: 'Emoji', symbol: '😍' },
+  { id: 'big-nose', label: 'Big Nose', symbol: '👃' },
+  { id: 'sad', label: 'Sad', symbol: '😟' },
+  { id: 'bad-vibes', label: 'Bad Vibes', symbol: '😵' },
+  { id: 'fisheye', label: 'Fish Eye', symbol: '🐟' },
+  { id: 'glam', label: 'Glam Makeup', symbol: '💄' },
+  { id: 'nolips', label: 'No Lips', symbol: '💋' },
+  { id: 'dreamy', label: 'Dreamy', symbol: '✦' },
+  { id: 'alien', label: 'Alien', symbol: '👽' },
+  { id: 'puzzle', label: 'Pussel', symbol: '🧩', isNew: true },
+]

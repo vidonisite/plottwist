@@ -218,6 +218,27 @@
   box-sizing: border-box;
 }
 
+.twist-filter-tag {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex-shrink: 0;
+  padding: 7px 12px;
+  border: 1px solid rgba(32, 24, 39, .14);
+  border-radius: 999px;
+  color: #201827;
+  background: #f1ebf5;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.twist-filter-tag:hover {
+  background: #e8def0;
+}
+
 .twist-text-overlay {
   position: absolute;
   z-index: 1;

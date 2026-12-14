@@ -39,6 +39,7 @@ import {
   uploadTwistVideoVersion,
 } from './lib/twistMedia.js'
 import { encodeVideoAtSpeed } from './lib/videoSpeed.js'
+import { CAMERA_FILTERS } from './lib/cameraFilters.js'
 import ProfileAvatar from './components/ProfileAvatar.jsx'
 import ProfileUsername from './components/ProfileUsername.jsx'
 import GroupAvatar from './components/GroupAvatar.jsx'
@@ -46,32 +47,6 @@ import { addLatestMessageTimes } from './lib/groupMembers.js'
 import cameraReferenceImageUrl from './assets/Kamerabild.jpg'
 
 import './Camera.css'
-
-const FILTERS = [
-  {
-    id: 'thermal-vision',
-    label: 'Värmekamera',
-    symbol: '🌡️',
-  },
-  { id: 'none', label: 'No filter', symbol: ' ' },
-  { id: 'kaleidoscope', label: 'Kalejdoskop', symbol: '🪞', },
-  { id: 'time-warp', label: 'Time Warp Scan', symbol: '⏳', },
-  {
-    id: 'rainbow-mouth',
-    label: 'Regnbåge ur munnen',
-    symbol: '🌈',
-  },
-  { id: 'emoji', label: 'Emoji', symbol: '😍' },
-  { id: 'big-nose', label: 'Big Nose', symbol: '👃' },
-  { id: 'sad', label: 'Sad', symbol: '😟' },
-  { id: 'bad-vibes', label: 'Bad Vibes', symbol: '😵', },
-  { id: 'fisheye', label: 'Fish Eye', symbol: '🐟' },
-  { id: 'glam', label: 'Glam Makeup', symbol: '💄' },
-  { id: 'nolips', label: 'No Lips', symbol: '💋' },
-  { id: 'dreamy', label: 'Dreamy', symbol: '✦' },
-  { id: 'alien', label: 'Alien', symbol: '👽' },
-  { id: 'puzzle', label: 'Pussel', symbol: '🧩',  'isNew': true, },
-]
 
 const SIZE = 640
 const PUZZLE_GRID_SIZE = 3
@@ -325,6 +300,7 @@ export default function Camera({
   onHangPhoto,
   onCameraActiveChange,
   targetConversation = null,
+  initialFilter = 'none',
   onClose,
 }) {
   const videoRef = useRef(null)
@@ -338,7 +314,12 @@ export default function Camera({
   const animationRef = useRef(null)
   const makeupInstanceRef = useRef(null)
 
-  const filterRef = useRef('none')
+  const validInitialFilter = CAMERA_FILTERS.some(
+    (item) => item.id === initialFilter
+  )
+    ? initialFilter
+    : 'none'
+  const filterRef = useRef(validInitialFilter)
   const selectedEmojiRef = useRef('😍')
   const makeupLifecycleRef = useRef(Promise.resolve())
   const makeupStartRef = useRef(false)
@@ -362,7 +343,7 @@ export default function Camera({
   const [cameraState, setCameraState] = useState('idle')
   const [errorMessage, setErrorMessage] = useState('')
   const [captureNotice, setCaptureNotice] = useState('')
-  const [filter, setFilter] = useState('none')
+  const [filter, setFilter] = useState(validInitialFilter)
   const [selectedEmoji, setSelectedEmoji] = useState('😍')
   const [capture, setCapture] = useState(null)
   const [capturePlaybackRate, setCapturePlaybackRate] = useState(1)
@@ -394,9 +375,9 @@ export default function Camera({
 
   const currentUserId = currentUser?.$id
   const [visibleFilters] = useState(() => {
-    const noFilter = FILTERS.find((item) => item.id === 'none')
-    const newFilters = FILTERS.filter((item) => item.isNew)
-    const otherFilters = FILTERS.filter(
+    const noFilter = CAMERA_FILTERS.find((item) => item.id === 'none')
+    const newFilters = CAMERA_FILTERS.filter((item) => item.isNew)
+    const otherFilters = CAMERA_FILTERS.filter(
       (item) => item.id !== 'none' && !item.isNew
     )
 
@@ -602,6 +583,7 @@ export default function Camera({
           type: 'photo',
           blob,
           url,
+          filter: filterRef.current,
         })
 
         setCapturePlaybackRate(1)
@@ -1696,6 +1678,11 @@ export default function Camera({
             senderId: currentUserId,
             text: uploadedReference,
             type: 'twist',
+            ...(capture.type === 'photo' &&
+            capture.filter &&
+            capture.filter !== 'none'
+              ? { filter: capture.filter }
+              : {}),
           },
           permissions: [
             Permission.read(Role.users()),
@@ -2568,7 +2555,7 @@ export default function Camera({
 
             {!['glam', 'nolips', 'big-nose', 'sad'].includes(filter) && cameraState === 'live' && (
               <p className="selected-filter-label">
-                {FILTERS.find((item) => item.id === filter)?.label}
+                {CAMERA_FILTERS.find((item) => item.id === filter)?.label}
               </p>
             )}
           </>

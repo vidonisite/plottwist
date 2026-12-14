@@ -13,6 +13,7 @@ import {
 import { getTwistFile, loadTwistSettings } from './lib/twistMedia.js'
 import ProfileAvatar from './components/ProfileAvatar.jsx'
 import ProfileUsername from './components/ProfileUsername.jsx'
+import { CAMERA_FILTERS } from './lib/cameraFilters.js'
 
 import './TwistMessage.css'
 
@@ -68,6 +69,7 @@ export default function TwistMessage({
   openRequested = false,
   onOpenRequestHandled,
   onOpenNextTwist,
+  onOpenFilter,
   onScore,
 }) {
   const [hasOpened, setHasOpened] = useState(false)
@@ -386,6 +388,11 @@ export default function TwistMessage({
     setTwistSettings(null)
   }
 
+  function openCameraWithFilter() {
+    closeTwist()
+    onOpenFilter?.(message.filter)
+  }
+
   useEffect(() => {
     if (!openRequested) return
 
@@ -404,6 +411,9 @@ export default function TwistMessage({
   const twistSenderLabel = twistSenderName === 'Okänd användare'
     ? twistSenderName
     : `@${twistSenderName}`
+  const twistFilter = CAMERA_FILTERS.find(
+    (item) => item.id === message.filter && item.id !== 'none'
+  )
 
   return (
     <>
@@ -535,6 +545,19 @@ export default function TwistMessage({
               <p className="twist-navigation-error" role="alert">
                 {nextTwistError}
               </p>
+            )}
+            {mediaType === 'image' && twistFilter && (
+              <button
+                type="button"
+                className="twist-filter-tag"
+                onClick={(event) => {
+                  event.stopPropagation()
+                  openCameraWithFilter()
+                }}
+              >
+                <span aria-hidden="true">{twistFilter.symbol}</span>
+                <span>{twistFilter.label}</span>
+              </button>
             )}
           </div>
           {nextTwistId && (
