@@ -22,6 +22,44 @@
   transition: transform .15s, box-shadow .15s;
 }
 
+.camera-pets-button {
+  position: absolute;
+  z-index: 8;
+  right: 24px;
+  bottom: 94px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border: 2px solid #201827;
+  border-radius: 18px;
+  color: #201827;
+  background: #d9edc2;
+  box-shadow: 3px 3px 0 #201827;
+  cursor: pointer;
+  transition: transform .15s, box-shadow .15s;
+}
+
+.camera-pets-button:hover {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 #201827;
+}
+
+.camera-pets-button svg {
+  width: 27px;
+  height: 27px;
+}
+
+.camera-pets-button:disabled {
+  cursor: default;
+  opacity: .6;
+}
+
+.camera-view.has-pets-button .event-button {
+  bottom: 164px;
+}
+
 .camera-games-button:hover {
   transform: translate(2px, 2px);
   box-shadow: 1px 1px 0 #201827;
@@ -478,6 +516,7 @@
 }
 
 .camera-games-button:focus-visible,
+.camera-pets-button:focus-visible,
 .games-back-button:focus-visible,
 .game-card:focus-visible,
 .game-friend-option:focus-visible,
@@ -494,6 +533,17 @@
     bottom: 14px;
     width: 52px;
     height: 52px;
+  }
+
+  .camera-pets-button {
+    right: 14px;
+    bottom: 78px;
+    width: 52px;
+    height: 52px;
+  }
+
+  .camera-view.has-pets-button .event-button {
+    bottom: 142px;
   }
 
   .games-view {
@@ -514,6 +564,7 @@
   }
 
   .camera-games-button,
+  .camera-pets-button,
   .game-card,
   .games-back-button {
     transition: none;

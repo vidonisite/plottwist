@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Query } from 'appwrite'
-import { Gamepad2, Phone, ShieldCheck, Trophy } from 'lucide-react'
+import { Gamepad2, PawPrint, Phone, ShieldCheck, Trophy } from 'lucide-react'
 import EventButton from './events/EventButton.jsx'
 import ChristmasTree from './events/ChristmasTree.jsx'
 import { useRegisterSW } from 'virtual:pwa-register/react'
@@ -34,6 +34,7 @@ import Camera from './Camera.jsx'
 import Chat from './Chat.jsx'
 import GroupDetails from './GroupDetails.jsx'
 import Games from './games.jsx'
+import Pets from './Pets.jsx'
 import AddPeople from './AddPeople.jsx'
 import CreateGroup from './CreateGroup.jsx'
 import ProfileAvatar from './components/ProfileAvatar.jsx'
@@ -73,6 +74,7 @@ const NON_UNREAD_MESSAGE_TYPES = new Set([
   'game_memory_turn',
   'game_snake_input',
   'game_snake_state',
+  'pet',
 ])
 
 function conversationIdForLog(membership) {
@@ -2161,7 +2163,7 @@ export default function App() {
           </div>
 
           {activeView === 'camera' && (
-            <section className="workspace-view camera-view">
+            <section className="workspace-view camera-view has-pets-button">
               <div
                 className={[
                   'camera-christmas-layout',
@@ -2190,6 +2192,17 @@ export default function App() {
                 disabled={Boolean(gameTransition)}
                 isAdmin={profile?.admin === true}
               />
+
+              <button
+                type="button"
+                className="camera-pets-button"
+                onClick={() => showView('pets')}
+                disabled={Boolean(gameTransition)}
+                aria-label="Öppna husdjur"
+                title="Djur"
+              >
+                <PawPrint aria-hidden="true" />
+              </button>
 
               <button
                 type="button"
@@ -2381,6 +2394,14 @@ export default function App() {
                 setGameInvite(null)
                 setActiveView(gameReturnView)
               }}
+            />
+          )}
+
+          {activeView === 'pets' && (
+            <Pets
+              currentUser={currentUser}
+              profile={profile}
+              onExit={showCamera}
             />
           )}
 

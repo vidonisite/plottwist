@@ -111,6 +111,20 @@ videoformaten; filbehörigheterna sätts per fil av appen.
    sedan slå på notiser under **Inställningar**. En ny meddelanderad skickar en
    notis till alla prenumererade medlemmar utom avsändaren.
 
+#### Husdjur
+
+Husdjur delas i den befintliga `MESSAGES_TABLE_ID`-tabellen som rader med
+`type: pet` och det reserverade `conversationId: plot-twist-pets`. Alla
+inloggade användare kan läsa gården; varje användares husdjursrad kan bara
+ändras eller tas bort av dess ägare. Ingen ny tabell, kolumn eller Appwrite-
+funktion behövs. Måltiderna följer svensk tid (`Europe/Stockholm`) kl. 08, 13
+och 15. Twist-maten är en kort lokal animation och skickas inte som ett
+chattmeddelande.
+
+Husdjursbilder är valfria och läses från `public/pets/`: `cat.png`, `dog.png`,
+`rabbit.png`, `hamster.png` och `bird.png`. Om en bild saknas visas en emoji
+som reserv.
+
 #### Skicka en PLOT TWIST-uppdatering
 
 En administratör kan skicka en pushnotis i adminpanelen eller genom att skapa

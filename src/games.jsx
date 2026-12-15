@@ -18,6 +18,7 @@ import Memory from './games/memory.jsx'
 import Snake from './games/snake.jsx'
 import ProfileAvatar from './components/ProfileAvatar.jsx'
 import ProfileUsername from './components/ProfileUsername.jsx'
+import { stableId } from './lib/stableId.js'
 import './games.css'
 
 const GAME_LIST = [
@@ -54,15 +55,6 @@ const GAME_LIST = [
     Component: Hangman,
   },
 ]
-
-async function stableId(value) {
-  const bytes = new TextEncoder().encode(value)
-  const hash = await crypto.subtle.digest('SHA-256', bytes)
-  return Array.from(new Uint8Array(hash))
-    .map((byte) => byte.toString(16).padStart(2, '0'))
-    .join('')
-    .slice(0, 32)
-}
 
 async function ensureDirectConversation(userAId, userBId) {
   const directKey = [userAId, userBId].sort().join(':')
