@@ -59,17 +59,18 @@ function assertAdminDeletionsConfigured() {
 
 async function getAdminUser() {
   const user = await account.get()
-  const response = await tablesDB.listRows({
+  const profileRowId = user.name?.trim().toLowerCase()
+  if (!profileRowId) {
+    throw new Error('Ditt Appwrite-konto saknar användarnamn.')
+  }
+
+  const profile = await tablesDB.getRow({
     databaseId: DATABASE_ID,
     tableId: USERS_TABLE_ID,
-    queries: [
-      Query.equal('userId', [user.$id]),
-      Query.limit(1),
-    ],
+    rowId: profileRowId,
   })
-  const profile = response.rows[0]
 
-  if (profile?.admin !== true) {
+  if (profile?.userId !== user.$id || profile.admin !== true) {
     throw new Error('Endast administratörer kan göra detta.')
   }
 

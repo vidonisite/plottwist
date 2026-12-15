@@ -163,14 +163,13 @@ till `recordType` (8 tecken, krävs), `conversationId` (64 tecken, valfri) och
 Skapa index för `recordType` + `conversationId` och
 `recordType` + `adminId` + `dayKey`.
 
-Aktivera Row Security. Sätt tabellbehörigheterna till **Create: admin-teamet**
-och **Delete: admin-teamet**; lämna tabellens **Read** och **Update** utan
-behörigheter. Rader med `recordType=deletion` får läsbehörigheten **Users**,
-medan kvotrader bara får läsas av admin-teamet. Båda radtyperna får
-radbehörigheten **Delete: admin-teamet**. Därför kan alla inloggade läsa
-borttagningsmarkeringar, men bara teammedlemmar kan skapa eller ta bort
-markeringar och kvotposter. Appens `admin: true`-profil styr vilka som ser
-adminverktygen; Appwrite-teamet styr själva skrivbehörigheten.
+Aktivera Row Security. Sätt tabellbehörigheterna till **Read: Users**,
+**Create: admin-teamet** och **Delete: admin-teamet**; lämna **Update** utan
+behörighet. Appwrite behöver tabellens läsbehörighet för att klienten ska kunna
+lista markeringarna. Det innebär också att alla inloggade kan läsa kvotraderna
+i den här tabellen, men bara admin-teamet kan skapa eller ta bort rader.
+Appens `admin: true`-profil styr vilka som ser adminverktygen; Appwrite-teamet
+styr själva skrivbehörigheten.
 
 Uppdatera appens byggvariabler och bygg/publicera appen. Gamla
 funktionsbaserade adminborttagningar som redan har ändrat meddelanderader

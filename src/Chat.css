@@ -283,7 +283,7 @@
 
 .message-context-menu {
   position: fixed;
-  z-index: 20;
+  z-index: 100;
   display: grid;
   min-width: 150px;
   gap: 3px;

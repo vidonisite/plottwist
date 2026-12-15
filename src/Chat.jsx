@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ID, Query, Permission, Role } from 'appwrite'
 import { Camera as CameraIcon } from 'lucide-react'
+import { createPortal } from 'react-dom'
 
 import {
   client,
@@ -1429,7 +1430,7 @@ export default function Chat({
             )
           })}
 
-          {messageMenu && (
+          {messageMenu && createPortal(
             <div
               className="message-context-menu"
               role="menu"
@@ -1478,7 +1479,8 @@ export default function Chat({
                 {deletingMessageId === messageMenu.message.$id ? 'Tar bort...' : 'Ta bort'}
               </button>
                 )}
-            </div>
+            </div>,
+            document.body
           )}
 
           {errorMessage && (
