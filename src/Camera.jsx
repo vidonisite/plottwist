@@ -302,6 +302,8 @@ export default function Camera({
   targetConversation = null,
   initialFilter = 'none',
   onClose,
+  captureOnly = false,
+  onCaptureOnly,
 }) {
   const videoRef = useRef(null)
   const captureVideoRef = useRef(null)
@@ -1724,6 +1726,26 @@ export default function Camera({
     }
   }
 
+  async function completeCaptureOnly() {
+    if (!capture || !onCaptureOnly || sendingTwist) return
+
+    setSendingTwist(true)
+    setErrorMessage('')
+
+    try {
+      await onCaptureOnly(capture)
+      await stopCamera()
+      onClose?.()
+    } catch (error) {
+      console.error('Twisten kunde inte användas:', error)
+      setErrorMessage(
+        `Twisten kunde inte användas: ${error.message || 'Okänt fel'}`
+      )
+    } finally {
+      setSendingTwist(false)
+    }
+  }
+
   function selectFilter(item) {
     if (isRecording || cameraState !== 'live') return
 
@@ -2069,19 +2091,30 @@ export default function Camera({
                     </button>
                   )}
 
-                  <button
-                    className="capture-send-button"
-                    onClick={targetConversation ? sendTwist : openRecipients}
-                    disabled={hasSent || sendingTwist}
-                  >
-                    {sendingTwist
-                      ? 'Sending...'
-                      : hasSent
-                        ? 'Sent ✓'
-                        : targetConversation
-                          ? 'Send to chat'
-                          : 'Send'}
-                  </button>
+                  {captureOnly ? (
+                    <button
+                      type="button"
+                      className="capture-send-button"
+                      onClick={completeCaptureOnly}
+                      disabled={sendingTwist}
+                    >
+                      {sendingTwist ? 'Matar...' : 'Mata med den här Twisten'}
+                    </button>
+                  ) : (
+                    <button
+                      className="capture-send-button"
+                      onClick={targetConversation ? sendTwist : openRecipients}
+                      disabled={hasSent || sendingTwist}
+                    >
+                      {sendingTwist
+                        ? 'Sending...'
+                        : hasSent
+                          ? 'Sent ✓'
+                          : targetConversation
+                            ? 'Send to chat'
+                            : 'Send'}
+                    </button>
+                  )}
                 </div>
 
                 {sendMessage && (

@@ -118,12 +118,14 @@ Husdjur delas i den befintliga `MESSAGES_TABLE_ID`-tabellen som rader med
 inloggade användare kan läsa gården; varje användares husdjursrad kan bara
 ändras eller tas bort av dess ägare. Ingen ny tabell, kolumn eller Appwrite-
 funktion behövs. Måltiderna följer svensk tid (`Europe/Stockholm`) kl. 08, 13
-och 15. Twist-maten är en kort lokal animation och skickas inte som ett
-chattmeddelande.
+och 15. Gården fyller huvudpanelen med ett animerat 3D-perspektivlandskap.
+Hovra över ett djur för att se djurets och ägarens namn. Att mata öppnar den
+befintliga Twist-kameran; bilden används bara lokalt och skickas eller laddas
+inte upp.
 
-Husdjursbilder är valfria och läses från `public/pets/`: `cat.png`, `dog.png`,
-`rabbit.png`, `hamster.png` och `bird.png`. Om en bild saknas visas en emoji
-som reserv.
+Husdjursbilder läses i nummerordning från `public/pets/`: `pet1.png`,
+`pet2.png`, `pet3.png` och så vidare. Lägg till nya bilder med nästa nummer;
+valen upptäcks automatiskt. Om en sparad bild saknas visas en tass som reserv.
 
 #### Skicka en PLOT TWIST-uppdatering
 

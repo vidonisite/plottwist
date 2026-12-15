@@ -1,18 +1,312 @@
 .pets-view {
+  position: relative;
   display: flex;
-  flex-direction: column;
-  gap: 20px;
+  flex: 1 1 0;
+  width: 100%;
+  height: auto;
   min-height: 0;
-  padding: clamp(22px, 5vw, 54px);
-  overflow: auto;
+  padding: 0 !important;
+  overflow: hidden;
+  border-radius: inherit;
   color: #292033;
-  background: #fff9e9;
+  background: #d3ecf2;
 }
 
-.pets-header {
+.pets-world {
+  position: relative;
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  isolation: isolate;
+  perspective: 1050px;
+  perspective-origin: 50% 45%;
+  background: linear-gradient(
+    180deg,
+    #9ccee3 0%,
+    #c5e1dc 31%,
+    #d8e6bd 43%,
+    #7cbd59 58%,
+    #3d813f 100%
+  );
+}
+
+.pets-sky {
+  position: absolute;
+  inset: 0 0 42%;
+  background:
+    linear-gradient(180deg, rgb(255 255 255 / 5%), transparent 72%),
+    linear-gradient(180deg, #90c6df 0%, #c1e0e4 74%, #dfedcc 100%);
+}
+
+.pets-sun {
+  position: absolute;
+  top: 12%;
+  right: 17%;
+  width: clamp(48px, 7vw, 94px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle at 36% 34%, #fff8cc, #ffe7a2 67%, #f5ce83);
+  box-shadow: 0 0 48px 15px rgb(255 238 174 / 42%);
+}
+
+.pets-cloud {
+  position: absolute;
+  width: clamp(100px, 15vw, 205px);
+  height: clamp(34px, 4vw, 56px);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 72%);
+  filter: drop-shadow(0 8px 8px rgb(61 101 118 / 10%));
+  opacity: .8;
+  animation: pets-cloud-drift 54s linear infinite alternate;
+}
+
+.pets-cloud::before,
+.pets-cloud::after {
+  position: absolute;
+  bottom: 8px;
+  border-radius: 50%;
+  background: inherit;
+  content: '';
+}
+
+.pets-cloud::before {
+  left: 18%;
+  width: 37%;
+  aspect-ratio: 1;
+}
+
+.pets-cloud::after {
+  right: 17%;
+  width: 29%;
+  aspect-ratio: 1;
+}
+
+.pets-cloud-one {
+  top: 17%;
+  left: 14%;
+}
+
+.pets-cloud-two {
+  top: 27%;
+  right: 30%;
+  transform: scale(.66);
+  animation-delay: -22s;
+}
+
+.pets-hills {
+  position: absolute;
+  top: 30%;
+  right: -9%;
+  left: -9%;
+  height: 29%;
+  border-radius: 50% 50% 0 0 / 26% 26% 0 0;
+  background:
+    radial-gradient(ellipse at 15% 70%, #83b68a 0 22%, transparent 22.5%),
+    radial-gradient(ellipse at 81% 75%, #79ad7d 0 28%, transparent 28.5%),
+    linear-gradient(180deg, #a4c99d 0%, #72a873 79%, #6d9d65 100%);
+  box-shadow: inset 0 13px 20px rgb(255 255 255 / 19%);
+}
+
+.pets-treeline {
+  position: absolute;
+  inset: 25% 0 auto;
+  height: 33%;
+  transform-style: preserve-3d;
+}
+
+.pets-tree {
+  position: absolute;
+  bottom: 0;
+  width: clamp(58px, 8vw, 110px);
+  height: clamp(105px, 17vw, 210px);
+  transform: translateZ(var(--tree-depth, -50px)) scale(var(--tree-size, .75));
+  transform-origin: center bottom;
+}
+
+.pets-tree::before {
+  position: absolute;
+  bottom: 0;
+  left: 42%;
+  width: 18%;
+  height: 45%;
+  border-radius: 35% 35% 5% 5%;
+  background: linear-gradient(90deg, #654a32, #926945 48%, #563d2d);
+  box-shadow: 8px 1px 5px rgb(48 45 34 / 20%);
+  content: '';
+}
+
+.pets-tree::after {
+  position: absolute;
+  top: 2%;
+  left: -22%;
+  width: 145%;
+  height: 75%;
+  border-radius: 49% 51% 45% 48%;
+  background:
+    radial-gradient(ellipse at 34% 30%, #9ac47d 0 12%, transparent 13%),
+    radial-gradient(ellipse at 68% 33%, #78a967 0 17%, transparent 18%),
+    radial-gradient(ellipse at 47% 60%, #588b50 0 37%, transparent 38%),
+    radial-gradient(ellipse at 68% 60%, #689756 0 32%, transparent 33%),
+    radial-gradient(ellipse at 48% 47%, #80ad68 0 48%, #517e49 75%);
+  filter: drop-shadow(0 7px 4px rgb(44 71 42 / 20%));
+  content: '';
+}
+
+.pets-tree-one {
+  left: 5%;
+  --tree-depth: -110px;
+  --tree-size: .72;
+}
+
+.pets-tree-two {
+  left: 25%;
+  --tree-depth: -75px;
+  --tree-size: .55;
+}
+
+.pets-tree-three {
+  right: 23%;
+  --tree-depth: -90px;
+  --tree-size: .62;
+}
+
+.pets-tree-four {
+  right: 4%;
+  --tree-depth: -115px;
+  --tree-size: .78;
+}
+
+.pets-grass-plane {
+  position: absolute;
+  top: 40%;
+  right: -34%;
+  bottom: -61%;
+  left: -34%;
+  z-index: 1;
+  overflow: hidden;
+  border-top: 3px solid rgb(205 224 155 / 70%);
+  border-radius: 48% 48% 0 0 / 10% 10% 0 0;
+  background-color: #4a963f;
+  background-image:
+    url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.72' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.32'/%3E%3C/svg%3E"),
+    repeating-linear-gradient(78deg, transparent 0 18px, rgb(34 103 43 / 24%) 19px 21px, transparent 22px 40px),
+    repeating-linear-gradient(105deg, transparent 0 31px, rgb(199 224 114 / 18%) 32px 34px, transparent 35px 59px),
+    radial-gradient(ellipse at 30% 20%, #7cbd50, transparent 45%),
+    radial-gradient(ellipse at 76% 32%, #377f3b, transparent 51%),
+    linear-gradient(180deg, #71b94c, #397d37 75%, #286334);
+  background-size: 180px 180px, 77px 95px, 103px 127px, auto, auto, auto;
+  box-shadow:
+    inset 0 22px 32px rgb(223 237 176 / 37%),
+    inset 0 -35px 55px rgb(19 74 40 / 38%);
+  transform: rotateX(8deg) translateZ(-30px);
+  transform-origin: 50% 0;
+}
+
+.pets-grass-plane::before {
+  position: absolute;
+  inset: 0;
+  background:
+    repeating-linear-gradient(92deg, transparent 0 28px, rgb(29 86 37 / 22%) 29px 30px, transparent 31px 49px),
+    linear-gradient(180deg, rgb(255 255 255 / 6%), transparent 65%);
+  content: '';
+}
+
+.pets-fence {
+  position: absolute;
+  z-index: 2;
+  right: -4%;
+  left: -4%;
+  height: clamp(33px, 5vw, 65px);
+  border-bottom: 4px solid #755534;
+  background:
+    linear-gradient(180deg, transparent 22%, #c7a773 23% 34%, #876440 35% 42%, transparent 43% 63%, #c7a773 64% 75%, #876440 76% 82%, transparent 83%),
+    repeating-linear-gradient(90deg, transparent 0 7.8%, #8b6945 7.9% 8.5%, #d0b181 8.6% 9.4%, #80603f 9.5% 10%, transparent 10.1% 17%);
+  filter: drop-shadow(0 5px 3px rgb(41 55 31 / 22%));
+}
+
+.pets-fence-back {
+  top: 39%;
+  transform: perspective(650px) rotateX(-12deg) translateZ(-38px);
+  opacity: .86;
+}
+
+.pets-fence-front {
+  right: -8%;
+  bottom: 2%;
+  left: -8%;
+  z-index: 12;
+  height: clamp(31px, 4.5vw, 56px);
+  transform: perspective(700px) rotateX(8deg) translateZ(45px);
+  opacity: .94;
+  pointer-events: none;
+}
+
+.pets-flower {
+  position: absolute;
+  z-index: 3;
+  color: #fff2bd;
+  font-size: clamp(12px, 1.6vw, 21px);
+  text-shadow: 0 1px 2px rgb(50 86 37 / 65%);
+  animation: pets-flower-sway 3s ease-in-out infinite alternate;
+}
+
+.pets-flower-one {
+  top: 70%;
+  left: 20%;
+}
+
+.pets-flower-two {
+  top: 80%;
+  right: 27%;
+  color: #f5d6e0;
+  animation-delay: -1s;
+}
+
+.pets-flower-three {
+  top: 60%;
+  left: 75%;
+  color: #f2d579;
+  animation-delay: -2s;
+}
+
+.pets-rock {
+  position: absolute;
+  z-index: 3;
+  width: clamp(28px, 4vw, 55px);
+  height: clamp(15px, 2vw, 27px);
+  border-radius: 60% 48% 35% 44%;
+  background: linear-gradient(155deg, #b0b6a2, #777f6f 72%, #586554);
+  box-shadow: inset 5px 3px 4px rgb(255 255 255 / 25%), 0 5px 4px rgb(35 70 33 / 28%);
+}
+
+.pets-rock-one {
+  top: 76%;
+  left: 8%;
+}
+
+.pets-rock-two {
+  top: 62%;
+  right: 11%;
+  transform: scale(.72);
+}
+
+.pets-hud {
+  position: absolute;
+  z-index: 30;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  left: max(20px, env(safe-area-inset-left));
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 13px;
+  pointer-events: none;
+}
+
+.pets-hud > * {
+  pointer-events: auto;
 }
 
 .pets-back-button {
@@ -21,18 +315,19 @@
   width: 44px;
   height: 44px;
   place-items: center;
-  border: 2px solid #292033;
-  border-radius: 12px;
-  color: #292033;
-  background: #d9edc2;
-  box-shadow: 2px 2px 0 #292033;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 15px;
+  color: #fff;
+  background: rgb(27 55 45 / 57%);
+  box-shadow: 0 5px 16px rgb(18 50 42 / 20%);
+  backdrop-filter: blur(12px);
   cursor: pointer;
-  transition: transform .15s, box-shadow .15s;
+  transition: transform .15s, background .15s;
 }
 
 .pets-back-button:hover {
-  transform: translate(2px, 2px);
-  box-shadow: none;
+  transform: translateY(-2px);
+  background: rgb(27 55 45 / 78%);
 }
 
 .pets-back-button svg {
@@ -40,128 +335,313 @@
   height: 20px;
 }
 
-.pets-eyebrow {
+.pets-hud-title {
+  color: #fff;
+  text-shadow: 0 2px 8px rgb(28 58 47 / 50%);
+}
+
+.pets-hud-title p {
   margin: 0 0 2px;
-  color: #786a80;
-  font-size: 11px;
-  font-weight: 900;
-  letter-spacing: 1.2px;
+  font-size: 10px;
+  font-weight: 850;
+  letter-spacing: 1.15px;
 }
 
-.pets-header h1 {
+.pets-hud-title h1 {
   margin: 0;
-  font-size: clamp(27px, 4vw, 36px);
+  font-size: clamp(20px, 3vw, 29px);
   font-weight: 900;
-  letter-spacing: -.8px;
+  line-height: 1.05;
 }
 
-.pets-header-icon {
-  width: 32px;
-  height: 32px;
-  margin-left: auto;
-  color: #639448;
-}
-
-.pets-intro {
-  max-width: 620px;
-  margin: -5px 0 0 60px;
-  color: #6b6170;
-  line-height: 1.55;
-}
-
-.pets-section-heading {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-}
-
-.pets-heading-icon {
+.pets-hud-info {
   display: grid;
-  flex: 0 0 48px;
-  width: 48px;
-  height: 48px;
-  place-items: center;
+  grid-template-columns: 19px auto;
+  align-items: center;
+  column-gap: 8px;
+  margin-left: auto;
+  padding: 10px 14px;
+  border: 1px solid rgb(255 255 255 / 42%);
   border-radius: 15px;
-  background: #e8f2d9;
-  font-size: 25px;
+  color: #fff;
+  background: rgb(27 55 45 / 55%);
+  box-shadow: 0 5px 16px rgb(18 50 42 / 16%);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 24%);
+  backdrop-filter: blur(12px);
 }
 
-.pets-section-heading h2 {
-  margin: 0;
-  font-size: 21px;
-  font-weight: 900;
+.pets-hud-info svg {
+  grid-row: span 2;
+  width: 18px;
+  height: 18px;
 }
 
-.pets-section-heading p {
-  margin: 4px 0 0;
-  color: #766d7b;
-  font-size: 14px;
+.pets-hud-info span {
+  font-size: 12px;
+  font-weight: 800;
 }
 
-.pets-loading {
-  margin: 0;
-  color: #766d7b;
+.pets-hud-info small {
+  margin-top: 2px;
+  font-size: 10px;
 }
 
-.pets-error {
+.pets-world-caption {
+  position: absolute;
+  z-index: 5;
+  bottom: 14px;
+  left: 50%;
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin: 0;
-  padding: 12px 15px;
-  border: 1px solid #e7aaa2;
-  border-radius: 12px;
-  color: #8b332c;
-  background: #fff0ec;
+  gap: 7px;
+  padding: 7px 12px;
+  border: 1px solid rgb(255 255 255 / 38%);
+  border-radius: 999px;
+  color: rgb(255 255 255 / 89%);
+  background: rgb(30 67 43 / 48%);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .2px;
+  text-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  transform: translateX(-50%);
+  backdrop-filter: blur(10px);
+  pointer-events: none;
 }
 
-.pets-error button {
-  padding: 5px 10px;
-  border: 1px solid currentColor;
-  border-radius: 8px;
+.pets-world-caption i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #c8ef9c;
+  box-shadow: 0 0 9px #c8ef9c;
+}
+
+.pets-animal-track {
+  position: absolute;
+  z-index: calc(10 + var(--pet-layer, 0));
+  top: var(--pet-top);
+  left: var(--pet-left);
+  display: grid;
+  width: clamp(120px, 17vw, 220px);
+  height: clamp(125px, 21vw, 250px);
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
   color: inherit;
   background: transparent;
+  cursor: default;
+  transform-style: preserve-3d;
+  animation: pets-animal-roam var(--pet-run-duration, 16s) ease-in-out infinite;
+  animation-delay: var(--pet-run-delay, 0s);
+  -webkit-tap-highlight-color: transparent;
+}
+
+.pets-animal-track.can-feed {
   cursor: pointer;
+}
+
+.pets-animal-track[aria-disabled='true'] {
+  opacity: 1;
+  cursor: default;
+}
+
+.pets-animal-track:focus-visible {
+  outline: 3px solid #fff4bd;
+  outline-offset: -10px;
+}
+
+.pets-animal-shadow {
+  position: absolute;
+  bottom: 12%;
+  left: 20%;
+  width: 60%;
+  height: 12%;
+  border-radius: 50%;
+  background: rgb(28 49 27 / 37%);
+  filter: blur(7px);
+  animation: pets-shadow-breathe 1.3s ease-in-out infinite;
+}
+
+.pets-animal-sprite {
+  position: relative;
+  display: grid;
+  width: 100%;
+  height: 100%;
+  place-items: center;
+  transform-style: preserve-3d;
+  animation: pets-animal-facing var(--pet-run-duration, 16s) linear infinite;
+  animation-delay: var(--pet-run-delay, 0s);
+}
+
+.pets-animal-image {
+  position: relative;
+  z-index: 1;
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 10px rgb(35 55 31 / 25%));
+  scale: var(--pet-scale, 1);
+  transform-origin: 50% 88%;
+  animation: pets-animal-gait 1.35s ease-in-out infinite;
+}
+
+.pets-animal-track.is-feeding .pets-animal-image {
+  animation: pets-animal-eat .55s ease-in-out 3;
+}
+
+.pets-animal-track.is-feeding .pets-animal-shadow {
+  animation: pets-shadow-eat .55s ease-in-out 3;
+}
+
+.pets-twist-bite {
+  position: absolute;
+  z-index: 3;
+  top: 35%;
+  left: 53%;
+  width: clamp(28px, 3.2vw, 42px);
+  height: clamp(28px, 3.2vw, 42px);
+  border: 2px solid rgb(255 255 255 / 90%);
+  border-radius: 12px;
+  object-fit: cover;
+  box-shadow: 0 3px 8px rgb(35 32 48 / 38%);
+  animation: pets-twist-eaten 1.8s ease-in forwards;
+}
+
+.pets-animal-tooltip {
+  position: absolute;
+  z-index: 8;
+  top: -4px;
+  left: 50%;
+  display: grid;
+  min-width: 150px;
+  max-width: min(230px, 76vw);
+  gap: 3px;
+  padding: 9px 12px;
+  border: 1px solid rgb(255 255 255 / 40%);
+  border-radius: 13px;
+  color: #fff;
+  background: rgb(30 48 39 / 86%);
+  box-shadow: 0 7px 22px rgb(15 39 30 / 26%);
+  opacity: 0;
+  text-align: center;
+  transform: translate(-50%, 7px);
+  transition: opacity .16s ease, transform .16s ease;
+  pointer-events: none;
+  backdrop-filter: blur(12px);
+}
+
+.pets-animal-tooltip strong {
+  overflow: hidden;
+  font-size: 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pets-animal-tooltip span,
+.pets-animal-tooltip em {
+  font-size: 11px;
+  font-style: normal;
+}
+
+.pets-animal-tooltip em {
+  margin-top: 3px;
+  color: #e4f7bd;
+}
+
+.pets-animal-track:hover .pets-animal-tooltip,
+.pets-animal-track:focus-visible .pets-animal-tooltip {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+.pets-create-overlay {
+  position: absolute;
+  z-index: 40;
+  inset: 0;
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  overflow-y: auto;
+  padding: 86px 20px 52px;
+  background: rgb(27 53 44 / 18%);
+  backdrop-filter: blur(2px);
 }
 
 .pets-create-card {
   display: grid;
-  gap: 22px;
-  max-width: 760px;
-  padding: clamp(18px, 4vw, 30px);
-  border: 2px solid #292033;
-  border-radius: 20px;
-  background: #fffdf5;
-  box-shadow: 4px 4px 0 #292033;
+  width: min(100%, 520px);
+  gap: 14px;
+  padding: clamp(18px, 3vw, 25px);
+  border: 1px solid rgb(255 255 255 / 76%);
+  border-radius: 22px;
+  color: #292033;
+  background: rgb(255 253 245 / 96%);
+  box-shadow: 0 18px 55px rgb(22 46 36 / 32%);
+  backdrop-filter: blur(20px);
+}
+
+.pets-create-paw {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  place-items: center;
+  border-radius: 14px;
+  background: #e8f2d9;
+  font-size: 24px;
+}
+
+.pets-create-card h2 {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.pets-create-card > div > p {
+  margin: 3px 0 0;
+  color: #766d7b;
+  font-size: 13px;
 }
 
 .pets-animal-options {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(75px, 1fr));
+  gap: 8px;
+  max-height: 165px;
   min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: 0 3px 5px;
+  overflow: auto;
   border: 0;
 }
 
 .pets-animal-options legend {
-  margin-bottom: 11px;
+  width: 100%;
+  margin-bottom: 8px;
+  font-size: 13px;
   font-weight: 800;
+}
+
+.pets-image-status {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: #766d7b;
+  font-size: 13px;
 }
 
 .pets-animal-option {
   display: grid;
-  min-height: 112px;
+  min-height: 83px;
   place-items: center;
-  gap: 5px;
-  padding: 10px;
+  gap: 3px;
+  padding: 6px;
   border: 2px solid #ded5e4;
-  border-radius: 13px;
+  border-radius: 12px;
   color: #292033;
   background: #fff;
   font: inherit;
+  font-size: 11px;
   font-weight: 750;
   cursor: pointer;
   transition: border-color .15s, background .15s, transform .15s;
@@ -180,10 +660,10 @@
 .pet-animal-art {
   position: relative;
   display: grid;
-  width: 74px;
-  height: 68px;
+  width: 49px;
+  height: 48px;
   place-items: center;
-  font-size: 52px;
+  font-size: 37px;
   line-height: 1;
 }
 
@@ -197,16 +677,17 @@
 
 .pets-name-label {
   display: grid;
-  gap: 8px;
+  gap: 6px;
+  font-size: 13px;
   font-weight: 800;
 }
 
 .pets-name-label input {
   width: 100%;
-  min-height: 46px;
-  padding: 10px 13px;
+  min-height: 42px;
+  padding: 9px 12px;
   border: 2px solid #d5ccda;
-  border-radius: 11px;
+  border-radius: 10px;
   color: #292033;
   background: #fff;
   font: inherit;
@@ -220,277 +701,325 @@
 }
 
 .pets-primary-button,
-.pets-feed-button {
-  min-height: 42px;
-  padding: 9px 14px;
+.pets-error button {
+  min-height: 40px;
+  padding: 8px 13px;
   border: 2px solid #292033;
-  border-radius: 11px;
+  border-radius: 10px;
   color: #292033;
   background: #d9edc2;
   font: inherit;
   font-weight: 850;
   cursor: pointer;
-  transition: transform .15s, box-shadow .15s, opacity .15s;
 }
 
 .pets-primary-button {
   justify-self: start;
-  min-width: 165px;
+  min-width: 155px;
   box-shadow: 2px 2px 0 #292033;
 }
 
-.pets-primary-button:hover:not(:disabled),
-.pets-feed-button:hover:not(:disabled) {
-  transform: translate(2px, 2px);
-  box-shadow: 1px 1px 0 #292033;
-}
-
-.pets-primary-button:disabled,
-.pets-feed-button:disabled {
+.pets-primary-button:disabled {
   cursor: default;
   opacity: .6;
 }
 
-.pets-farm-section {
-  display: grid;
-  gap: 18px;
-}
-
-.pets-farmyard {
-  position: relative;
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
-  gap: 15px;
-  min-height: 210px;
-  padding: 36px 22px 22px;
-  overflow: hidden;
-  border: 2px solid #292033;
-  border-radius: 20px;
-  background:
-    radial-gradient(ellipse at 18% 82%, rgb(253 239 168 / 72%) 0 2px, transparent 3px),
-    radial-gradient(ellipse at 76% 74%, rgb(253 239 168 / 72%) 0 2px, transparent 3px),
-    repeating-linear-gradient(165deg, transparent 0 45px, rgb(255 255 255 / 13%) 46px 50px),
-    #a8d88c;
-  background-size: 70px 65px, 90px 70px, auto, auto;
-}
-
-.pets-farmyard::before {
+.pets-error {
   position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  background: linear-gradient(180deg, rgb(255 255 255 / 14%), transparent 48%);
-  content: '';
-  pointer-events: none;
-}
-
-.pets-farm-decoration {
-  position: absolute;
-  z-index: 1;
-  opacity: .8;
-  pointer-events: none;
-}
-
-.pets-farm-decoration-one {
-  top: 9px;
-  right: 20px;
-  font-size: 25px;
-}
-
-.pets-farm-decoration-two {
-  bottom: 8px;
-  left: 10px;
-  font-size: 19px;
-}
-
-.pets-farm-decoration-three {
-  right: 7px;
-  bottom: 6px;
-  font-size: 21px;
-}
-
-.pets-pet-spot {
-  position: relative;
-  z-index: 2;
+  z-index: 60;
+  right: 18px;
+  bottom: 54px;
+  left: 18px;
   display: flex;
-  min-width: 0;
-  flex-direction: column;
   align-items: center;
-  gap: 7px;
-  padding: 12px 10px;
-  border: 1px solid rgb(54 89 47 / 20%);
-  border-radius: 16px;
-  background: rgb(255 253 245 / 78%);
-  box-shadow: 2px 3px 0 rgb(41 32 51 / 15%);
-  text-align: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  width: fit-content;
+  max-width: calc(100% - 36px);
+  margin-inline: auto;
+  padding: 10px 13px;
+  border: 1px solid #e7aaa2;
+  border-radius: 12px;
+  color: #8b332c;
+  background: #fff0ec;
+  box-shadow: 0 8px 28px rgb(40 43 29 / 18%);
+  font-size: 13px;
 }
 
-.pets-pet-spot.is-own-pet {
-  background: rgb(255 253 245 / 94%);
-}
-
-.pets-owner-name {
-  max-width: 100%;
-  overflow: hidden;
-  color: #766d7b;
+.pets-error button {
+  min-height: 32px;
+  padding: 4px 9px;
+  border-color: currentColor;
+  color: inherit;
+  background: transparent;
   font-size: 12px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
-.pets-pet-runway {
-  position: relative;
-  display: grid;
-  width: min(100%, 155px);
-  height: 82px;
-  place-items: center;
-}
-
-.pets-pet-runner {
-  display: grid;
-  place-items: center;
-  animation: pets-run 2.2s ease-in-out infinite alternate;
-  animation-delay: var(--pet-run-delay);
-}
-
-.pets-pet-runner.is-eating {
-  animation: pets-eat .9s ease-in-out both;
-}
-
-.pets-pet-runner .pet-animal-art {
-  width: 82px;
-  height: 76px;
-  filter: drop-shadow(0 3px 1px rgb(41 32 51 / 15%));
-}
-
-.pets-twist-bite {
+.pets-camera-overlay {
   position: absolute;
-  top: 10px;
-  left: calc(50% + 15px);
-  z-index: 2;
-  color: #8c52c9;
-  font-size: 23px;
-  animation: pets-twist-eaten .9s ease-in both;
+  z-index: 100;
+  inset: 0;
+  overflow: auto;
+  border-radius: inherit;
+  background: rgb(19 13 24 / 88%);
+  backdrop-filter: blur(8px);
 }
 
-.pets-pet-name {
-  overflow-wrap: anywhere;
-  font-size: 16px;
-}
-
-.pets-feed-button {
+.pets-camera-overlay .camera-page {
   width: 100%;
-  min-height: 38px;
-  padding: 7px 8px;
-  border-color: #5a743e;
-  background: #e5f2d3;
-  font-size: 13px;
+  height: 100%;
+  min-height: 100%;
+  overflow: auto;
+  padding: 44px 20px 22px;
 }
 
-.pets-meal-status {
-  min-height: 38px;
-  display: grid;
-  place-items: center;
-  color: #53694a;
-  font-size: 13px;
-  font-weight: 750;
+.pets-camera-overlay .camera-content {
+  min-height: 0;
 }
 
-.pets-meal-status.needs-food {
-  color: #8b5034;
+.pets-camera-overlay .camera-frame {
+  width: min(100%, 430px, calc(100dvh - 220px));
 }
 
-.pets-meals-left {
-  color: #766d7b;
-  font-size: 11px;
+.pets-camera-overlay .capture-preview {
+  width: min(100%, 480px);
 }
 
-.pets-farm-note {
-  margin: -5px 0 0;
-  color: #766d7b;
-  font-size: 13px;
+.pets-camera-overlay .capture-preview-actions {
+  width: min(100%, 430px);
+  flex-wrap: wrap;
+}
+
+.pets-camera-overlay .capture-preview-actions button {
+  min-width: 140px;
 }
 
 .pets-back-button:focus-visible,
 .pets-animal-option:focus-visible,
 .pets-primary-button:focus-visible,
-.pets-feed-button:focus-visible {
-  outline: 3px solid #8c52c9;
+.pets-error button:focus-visible,
+.pets-animal-track:focus-visible {
+  outline: 3px solid #fff4bd;
   outline-offset: 3px;
 }
 
-@keyframes pets-run {
+@keyframes pets-cloud-drift {
   from {
-    transform: translateX(-17px) translateY(1px) rotate(-4deg);
+    translate: -15px 0;
   }
 
   to {
-    transform: translateX(17px) translateY(-2px) rotate(4deg);
+    translate: 38px 0;
   }
 }
 
-@keyframes pets-eat {
-  0% {
-    transform: scale(1) rotate(0);
-  }
-
-  35% {
-    transform: scale(1.14) rotate(-9deg);
-  }
-
-  70% {
-    transform: scale(.96) rotate(8deg);
-  }
-
+@keyframes pets-animal-roam {
+  0%,
   100% {
-    transform: scale(1) rotate(0);
+    translate: -10vw 0;
+  }
+
+  48%,
+  52% {
+    translate: 10vw 0;
+  }
+}
+
+@keyframes pets-animal-facing {
+  0%,
+  48%,
+  100% {
+    scale: 1 1;
+  }
+
+  50%,
+  98% {
+    scale: -1 1;
+  }
+}
+
+@keyframes pets-animal-gait {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0) scaleY(1);
+  }
+
+  8% {
+    transform: translateY(-5px) rotate(-1.5deg) scaleY(1.015);
+  }
+
+  16% {
+    transform: translateY(0) rotate(1deg) scaleY(.985);
+  }
+
+  32% {
+    transform: translateY(-2px) rotate(0) scaleY(1);
+  }
+
+  66% {
+    transform: translateY(-17px) rotate(-2deg) scaleY(1.04);
+  }
+
+  76% {
+    transform: translateY(0) rotate(1deg) scaleY(.94);
+  }
+
+  84% {
+    transform: translateY(-3px) rotate(0) scaleY(1.01);
+  }
+}
+
+@keyframes pets-animal-eat {
+  0%,
+  100% {
+    transform: translateY(0) rotate(0) scale(1);
+  }
+
+  30% {
+    transform: translateY(4px) rotate(-6deg) scale(.97, 1.03);
+  }
+
+  62% {
+    transform: translateY(1px) rotate(5deg) scale(1.02, .98);
+  }
+}
+
+@keyframes pets-shadow-breathe {
+  0%,
+  100% {
+    transform: scaleX(1);
+    opacity: .4;
+  }
+
+  66% {
+    transform: scaleX(.73);
+    opacity: .23;
+  }
+}
+
+@keyframes pets-shadow-eat {
+  0%,
+  100% {
+    transform: scaleX(1);
+  }
+
+  50% {
+    transform: scaleX(.78);
   }
 }
 
 @keyframes pets-twist-eaten {
   0% {
     opacity: 1;
-    transform: translateY(7px) scale(1.1);
+    transform: translateY(12px) scale(1.15) rotate(-18deg);
   }
 
-  55% {
+  45% {
     opacity: 1;
-    transform: translateY(0) scale(.8);
+    transform: translateY(-6px) scale(.88) rotate(10deg);
   }
 
   100% {
     opacity: 0;
-    transform: translateY(8px) scale(.2);
+    transform: translateY(17px) scale(.15) rotate(35deg);
   }
 }
 
-@media (max-width: 600px) {
-  .pets-view {
-    gap: 16px;
-    padding: 20px 16px;
+@keyframes pets-flower-sway {
+  from {
+    transform: rotate(-8deg);
   }
 
-  .pets-intro {
-    margin-left: 0;
+  to {
+    transform: rotate(9deg);
+  }
+}
+
+@media (max-width: 700px) {
+  .pets-hud {
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    left: max(12px, env(safe-area-inset-left));
+    gap: 9px;
   }
 
-  .pets-farmyard {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  .pets-back-button {
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+  }
+
+  .pets-hud-title p {
+    font-size: 8px;
+    letter-spacing: .7px;
+  }
+
+  .pets-hud-title h1 {
+    font-size: 20px;
+  }
+
+  .pets-hud-info {
+    grid-template-columns: 16px auto;
+    column-gap: 5px;
+    padding: 7px 9px;
+  }
+
+  .pets-hud-info svg {
+    width: 15px;
+    height: 15px;
+  }
+
+  .pets-hud-info span {
+    font-size: 10px;
+  }
+
+  .pets-hud-info small {
+    font-size: 8px;
+  }
+
+  .pets-animal-track {
+    width: clamp(100px, 23vw, 165px);
+    height: clamp(110px, 28vw, 180px);
+  }
+
+  .pets-animal-tooltip {
+    min-width: 132px;
+  }
+
+  .pets-world-caption {
+    bottom: max(10px, env(safe-area-inset-bottom));
+    font-size: 10px;
+  }
+
+  .pets-create-overlay {
+    padding: 72px 12px 42px;
+  }
+
+  .pets-create-card {
     gap: 10px;
-    padding: 36px 12px 16px;
+    padding: 15px;
+  }
+
+  .pets-camera-overlay .camera-page {
+    padding: 38px 12px 18px;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .pets-back-button,
-  .pets-animal-option,
-  .pets-primary-button,
-  .pets-feed-button {
-    transition: none;
+  .pets-cloud,
+  .pets-flower,
+  .pets-animal-track,
+  .pets-animal-sprite,
+  .pets-animal-image,
+  .pets-animal-shadow,
+  .pets-twist-bite {
+    animation-duration: 1ms !important;
   }
 
-  .pets-pet-runner,
-  .pets-pet-runner.is-eating,
-  .pets-twist-bite {
-    animation-duration: 1ms;
+  .pets-back-button,
+  .pets-animal-tooltip,
+  .pets-animal-option {
+    transition: none;
   }
 }

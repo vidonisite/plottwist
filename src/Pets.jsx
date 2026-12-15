@@ -9,19 +9,55 @@ import {
   MESSAGES_TABLE_ID,
 } from './lib/appwrite.js'
 import { stableId } from './lib/stableId.js'
+import Camera from './Camera.jsx'
 import './Pets.css'
 
 const PETS_CONVERSATION_ID = 'plot-twist-pets'
 const PET_TIME_ZONE = 'Europe/Stockholm'
 const MEAL_HOURS = [8, 13, 15]
-const PET_TYPES = [
-  { id: 'cat', name: 'Katt', emoji: '🐱', image: '/pets/cat.png' },
-  { id: 'dog', name: 'Hund', emoji: '🐶', image: '/pets/dog.png' },
-  { id: 'rabbit', name: 'Kanin', emoji: '🐰', image: '/pets/rabbit.png' },
-  { id: 'hamster', name: 'Hamster', emoji: '🐹', image: '/pets/hamster.png' },
-  { id: 'bird', name: 'Fågel', emoji: '🐦', image: '/pets/bird.png' },
-]
-const PET_TYPE_IDS = new Set(PET_TYPES.map((petType) => petType.id))
+const LEGACY_PET_TYPES = {
+  cat: '🐱',
+  dog: '🐶',
+  rabbit: '🐰',
+  hamster: '🐹',
+  bird: '🐦',
+}
+
+function imageExists(src) {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = () => resolve(image.naturalWidth > 0)
+    image.onerror = () => resolve(false)
+    image.src = src
+  })
+}
+
+async function findPetTypes() {
+  const petTypes = []
+
+  for (let number = 1; ; number += 1) {
+    const image = `/pets/pet${number}.png`
+    if (!await imageExists(image)) break
+
+    petTypes.push({
+      id: `pet${number}`,
+      name: `Djur ${number}`,
+      emoji: '🐾',
+      image,
+    })
+  }
+
+  return petTypes
+}
+
+function getPetType(animalId, petTypes) {
+  return petTypes.find((petType) => petType.id === animalId) || {
+    id: animalId,
+    name: animalId,
+    emoji: LEGACY_PET_TYPES[animalId] || '🐾',
+    image: `/pets/${animalId}.png`,
+  }
+}
 
 function getStockholmClock(date) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -77,7 +113,11 @@ function parsePetRow(row) {
   if (
     !pet ||
     typeof pet.ownerId !== 'string' ||
-    !PET_TYPE_IDS.has(pet.animalId) ||
+    (
+      typeof pet.animalId !== 'string' ||
+      (!/^pet[1-9]\d*$/.test(pet.animalId) &&
+        !Object.hasOwn(LEGACY_PET_TYPES, pet.animalId))
+    ) ||
     typeof pet.name !== 'string' ||
     !pet.name.trim()
   ) return null
@@ -126,17 +166,48 @@ function PetImage({ petType }) {
 export default function Pets({ currentUser, profile, onExit }) {
   const [pets, setPets] = useState([])
   const [loadingPets, setLoadingPets] = useState(true)
+  const [loadingPetTypes, setLoadingPetTypes] = useState(true)
   const [savingPet, setSavingPet] = useState(false)
-  const [busyPetId, setBusyPetId] = useState('')
+  const [feedingCameraPet, setFeedingCameraPet] = useState(null)
   const [feedingPetId, setFeedingPetId] = useState('')
-  const [selectedAnimalId, setSelectedAnimalId] = useState(PET_TYPES[0].id)
+  const [feedingFood, setFeedingFood] = useState(null)
+  const [petTypes, setPetTypes] = useState([])
+  const [selectedAnimalId, setSelectedAnimalId] = useState('')
   const [petName, setPetName] = useState('')
   const [errorMessage, setErrorMessage] = useState('')
   const [loadFailed, setLoadFailed] = useState(false)
   const [now, setNow] = useState(() => new Date())
   const feedingTimeoutRef = useRef(null)
+  const feedingFoodUrlRef = useRef('')
   const currentUserId = currentUser?.$id
   const ownPet = pets.find((pet) => pet.ownerId === currentUserId)
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadPetTypes() {
+      try {
+        const foundPetTypes = await findPetTypes()
+        if (cancelled) return
+        setPetTypes(foundPetTypes)
+        setSelectedAnimalId(foundPetTypes[0]?.id || '')
+      } catch (error) {
+        console.error('Djurbilder kunde inte hämtas:', error)
+        if (!cancelled) {
+          setErrorMessage(
+            `Djurbilder kunde inte hämtas: ${error.message || 'Okänt fel'}`
+          )
+        }
+      } finally {
+        if (!cancelled) setLoadingPetTypes(false)
+      }
+    }
+
+    loadPetTypes()
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   const refreshPets = useCallback(async () => {
     const rows = []
@@ -279,12 +350,20 @@ export default function Pets({ currentUser, profile, onExit }) {
     if (feedingTimeoutRef.current) {
       window.clearTimeout(feedingTimeoutRef.current)
     }
+    if (feedingFoodUrlRef.current) {
+      URL.revokeObjectURL(feedingFoodUrlRef.current)
+    }
   }, [])
 
   async function createPet(event) {
     event.preventDefault()
     const name = petName.trim()
-    if (!currentUserId || !name || savingPet) return
+    if (
+      !currentUserId ||
+      !name ||
+      !petTypes.some((petType) => petType.id === selectedAnimalId) ||
+      savingPet
+    ) return
 
     setSavingPet(true)
     setErrorMessage('')
@@ -354,22 +433,28 @@ export default function Pets({ currentUser, profile, onExit }) {
     }
   }
 
-  async function feedPet(pet) {
-    if (pet.ownerId !== currentUserId || busyPetId) return
+  function openFeedingCamera(pet) {
+    if (
+      pet.ownerId !== currentUserId ||
+      !getDueMealKeys(pet, new Date()).length ||
+      feedingCameraPet
+    ) return
+
+    setErrorMessage('')
+    setFeedingCameraPet(pet)
+  }
+
+  async function feedPet(pet, capture) {
+    if (!capture?.blob || capture.blob.size === 0) {
+      throw new Error('Ta en bild i Twist-kameran innan du matar.')
+    }
 
     const currentTime = new Date()
     const dueMealKeys = getDueMealKeys(pet, currentTime)
     if (!dueMealKeys.length) return
 
-    setBusyPetId(pet.rowId)
     setErrorMessage('')
     setLoadFailed(false)
-    setFeedingPetId(pet.rowId)
-    window.clearTimeout(feedingTimeoutRef.current)
-    feedingTimeoutRef.current = window.setTimeout(
-      () => setFeedingPetId(''),
-      900
-    )
 
     const { dateKey } = getStockholmClock(currentTime)
     const todaysFedMeals = pet.fedMealKeys.filter((key) =>
@@ -388,181 +473,237 @@ export default function Pets({ currentUser, profile, onExit }) {
         data: { text: JSON.stringify(getStoredPet(updatedPet)) },
       })
       setPets((currentPets) => updatePetList(currentPets, updatedPet))
+      if (feedingFoodUrlRef.current) {
+        URL.revokeObjectURL(feedingFoodUrlRef.current)
+      }
+      const foodUrl = URL.createObjectURL(capture.blob)
+      feedingFoodUrlRef.current = foodUrl
+      setFeedingFood({ petId: pet.rowId, url: foodUrl })
+      setFeedingPetId(pet.rowId)
+      window.clearTimeout(feedingTimeoutRef.current)
+      feedingTimeoutRef.current = window.setTimeout(
+        () => {
+          setFeedingPetId('')
+          setFeedingFood(null)
+          URL.revokeObjectURL(foodUrl)
+          if (feedingFoodUrlRef.current === foodUrl) {
+            feedingFoodUrlRef.current = ''
+          }
+        },
+        1800
+      )
     } catch (error) {
       console.error('Husdjuret kunde inte matas:', error)
       setErrorMessage(
         `Husdjuret kunde inte matas: ${error.message || 'Okänt fel'}`
       )
-    } finally {
-      setBusyPetId('')
+      throw error
     }
   }
 
   return (
     <section className="workspace-view pets-view">
-      <header className="pets-header">
-        <button
-          type="button"
-          className="pets-back-button"
-          onClick={onExit}
-          aria-label="Tillbaka"
-          title="Tillbaka"
-        >
-          <ArrowLeft aria-hidden="true" />
-        </button>
-        <div>
-          <p className="pets-eyebrow">PLOT TWIST</p>
-          <h1>Husdjur</h1>
+      <div
+        className="pets-world"
+        role="region"
+        aria-label="Den gemensamma husdjursgården"
+      >
+        <div className="pets-sky" />
+        <div className="pets-sun" aria-hidden="true" />
+        <div className="pets-cloud pets-cloud-one" aria-hidden="true" />
+        <div className="pets-cloud pets-cloud-two" aria-hidden="true" />
+        <div className="pets-hills" aria-hidden="true" />
+        <div className="pets-treeline" aria-hidden="true">
+          <span className="pets-tree pets-tree-one" />
+          <span className="pets-tree pets-tree-two" />
+          <span className="pets-tree pets-tree-three" />
+          <span className="pets-tree pets-tree-four" />
         </div>
-        <PawPrint className="pets-header-icon" aria-hidden="true" />
-      </header>
+        <div className="pets-fence pets-fence-back" aria-hidden="true" />
+        <div className="pets-grass-plane" aria-hidden="true" />
+        <div className="pets-fence pets-fence-front" aria-hidden="true" />
+        <span className="pets-flower pets-flower-one" aria-hidden="true">✿</span>
+        <span className="pets-flower pets-flower-two" aria-hidden="true">✿</span>
+        <span className="pets-flower pets-flower-three" aria-hidden="true">✿</span>
+        <span className="pets-rock pets-rock-one" aria-hidden="true" />
+        <span className="pets-rock pets-rock-two" aria-hidden="true" />
 
-      <p className="pets-intro">
-        En gemensam gård för allas husdjur. Matningstiderna är kl. 08, 13 och 15
-        svensk tid.
-      </p>
-
-      {errorMessage && (
-        <p className="pets-error" role="alert">
-          {errorMessage}
-          {loadFailed && (
-            <button type="button" onClick={retryLoadingPets}>
-              Försök igen
-            </button>
-          )}
-        </p>
-      )}
-
-      {loadingPets ? (
-        <p className="pets-loading" role="status">Hämtar gården...</p>
-      ) : !ownPet ? (
-        <form className="pets-create-card" onSubmit={createPet}>
-          <div className="pets-section-heading">
-            <span className="pets-heading-icon" aria-hidden="true">🐾</span>
-            <div>
-              <h2>Skaffa ditt första husdjur</h2>
-              <p>Välj ett djur och hitta på ett namn.</p>
-            </div>
-          </div>
-
-          <fieldset className="pets-animal-options">
-            <legend>Välj ett djur</legend>
-            {PET_TYPES.map((petType) => (
-              <button
-                type="button"
-                key={petType.id}
-                className={`pets-animal-option ${
-                  selectedAnimalId === petType.id ? 'is-selected' : ''
-                }`}
-                onClick={() => setSelectedAnimalId(petType.id)}
-                aria-pressed={selectedAnimalId === petType.id}
-              >
-                <PetImage petType={petType} />
-                <span>{petType.name}</span>
-              </button>
-            ))}
-          </fieldset>
-
-          <label className="pets-name-label" htmlFor="pet-name">
-            Vad ska den heta?
-            <input
-              id="pet-name"
-              type="text"
-              value={petName}
-              onChange={(event) => setPetName(event.target.value.slice(0, 32))}
-              maxLength={32}
-              autoComplete="off"
-              placeholder="Skriv ett namn"
-              required
-            />
-          </label>
-
+        <header className="pets-hud">
           <button
-            type="submit"
-            className="pets-primary-button"
-            disabled={savingPet || !petName.trim()}
+            type="button"
+            className="pets-back-button"
+            onClick={onExit}
+            aria-label="Tillbaka"
+            title="Tillbaka"
           >
-            {savingPet ? 'Skapar...' : 'Skapa husdjur'}
+            <ArrowLeft aria-hidden="true" />
           </button>
-        </form>
-      ) : (
-        <section className="pets-farm-section">
-          <div className="pets-section-heading">
-            <span className="pets-heading-icon" aria-hidden="true">🌿</span>
-            <div>
-              <h2>Alla husdjur på gården</h2>
-              <p>
-                {pets.length === 1
-                  ? 'En liten gårdskompis springer runt.'
-                  : `${pets.length} gårdskompisar springer runt.`}
-              </p>
-            </div>
+          <div className="pets-hud-title">
+            <p>PLOT TWIST · DJURGÅRDEN</p>
+            <h1>Husdjur</h1>
           </div>
-
-          <div className="pets-farmyard">
-            <span className="pets-farm-decoration pets-farm-decoration-one" aria-hidden="true">🌳</span>
-            <span className="pets-farm-decoration pets-farm-decoration-two" aria-hidden="true">🌼</span>
-            <span className="pets-farm-decoration pets-farm-decoration-three" aria-hidden="true">🌾</span>
-            {pets.map((pet, index) => {
-              const petType = PET_TYPES.find((type) => type.id === pet.animalId)
-              const dueMeals = getDueMealKeys(pet, now)
-              const isOwnPet = pet.ownerId === currentUserId
-              const isFeeding = feedingPetId === pet.rowId
-
-              return (
-                <article
-                  className={`pets-pet-spot ${isOwnPet ? 'is-own-pet' : ''}`}
-                  key={pet.rowId}
-                  style={{ '--pet-run-delay': `${(index % 5) * -0.3}s` }}
-                >
-                  <span className="pets-owner-name">
-                    @{pet.ownerName || 'användare'}
-                  </span>
-                  <div className="pets-pet-runway">
-                    <span
-                      className={`pets-pet-runner ${isFeeding ? 'is-eating' : ''}`}
-                    >
-                      <PetImage petType={petType} />
-                    </span>
-                    {isFeeding && (
-                      <span className="pets-twist-bite" aria-hidden="true">✳</span>
-                    )}
-                  </div>
-                  <strong className="pets-pet-name">{pet.name}</strong>
-                  {isOwnPet && dueMeals.length ? (
-                    <button
-                      type="button"
-                      className="pets-feed-button"
-                      onClick={() => feedPet(pet)}
-                      disabled={Boolean(busyPetId)}
-                    >
-                      {busyPetId === pet.rowId
-                        ? 'Äter...'
-                        : 'Ta en twist och mata'}
-                    </button>
-                  ) : (
-                    <span
-                      className={`pets-meal-status ${
-                        dueMeals.length ? 'needs-food' : ''
-                      }`}
-                    >
-                      {dueMeals.length ? 'Behöver mat' : getNextMealLabel(now)}
-                    </span>
-                  )}
-                  {isOwnPet && dueMeals.length > 1 && (
-                    <small className="pets-meals-left">
-                      {dueMeals.length - 1} måltid(er) kvar att mata
-                    </small>
-                  )}
-                </article>
-              )
-            })}
+          <div className="pets-hud-info">
+            <PawPrint aria-hidden="true" />
+            <span>
+              {loadingPets
+                ? 'Hämtar gården...'
+                : `${pets.length} husdjur på gården`}
+            </span>
+            <small>Mat kl. 08 · 13 · 15</small>
           </div>
-          <p className="pets-farm-note">
-            Twist-maten syns bara här en kort stund och skickas inte i chatten.
-          </p>
-        </section>
-      )}
+        </header>
+
+        <div className="pets-world-caption" aria-hidden="true">
+          <span>En liten värld för allas djur</span>
+          <i />
+        </div>
+
+        {pets.map((pet, index) => {
+          const petType = getPetType(pet.animalId, petTypes)
+          const dueMeals = getDueMealKeys(pet, now)
+          const isOwnPet = pet.ownerId === currentUserId
+          const isFeeding = feedingPetId === pet.rowId
+          const canFeed = isOwnPet && dueMeals.length > 0
+          const lane = index % 4
+          const left = 8 + ((index * 29) % 76)
+          const top = 43 + lane * 11
+          const scale = 0.7 + lane * 0.12
+
+          return (
+            <button
+              type="button"
+              key={pet.rowId}
+              className={[
+                'pets-animal-track',
+                canFeed ? 'can-feed' : '',
+                isFeeding ? 'is-feeding' : '',
+              ].filter(Boolean).join(' ')}
+              style={{
+                '--pet-left': `${left}%`,
+                '--pet-top': `${top}%`,
+                '--pet-scale': scale,
+                '--pet-run-delay': `${(index % 7) * -1.7}s`,
+                '--pet-run-duration': `${14 + (index % 4) * 2.5}s`,
+                '--pet-layer': lane,
+              }}
+              onClick={() => canFeed && openFeedingCamera(pet)}
+              aria-disabled={!canFeed}
+              aria-label={`${pet.name}, skapat av ${pet.ownerName || 'en användare'}${canFeed ? '. Klicka för att öppna kameran och mata.' : ''}`}
+              title={`${pet.name} · skapat av ${pet.ownerName || 'en användare'}`}
+            >
+              <span className="pets-animal-shadow" aria-hidden="true" />
+              <span className="pets-animal-sprite">
+                <img
+                  src={petType.image}
+                  alt=""
+                  draggable="false"
+                  className="pets-animal-image"
+                />
+                {isFeeding && (
+                  <img
+                    className="pets-twist-bite"
+                    src={feedingFood?.petId === pet.rowId ? feedingFood.url : ''}
+                    alt=""
+                    aria-hidden="true"
+                  />
+                )}
+              </span>
+              <span className="pets-animal-tooltip">
+                <strong>{pet.name}</strong>
+                <span>Skapat av {pet.ownerName || 'en användare'}</span>
+                {canFeed && <em>Öppna Twist-kameran för att mata</em>}
+                {isOwnPet && !dueMeals.length && (
+                  <em>{getNextMealLabel(now)}</em>
+                )}
+              </span>
+            </button>
+          )
+        })}
+
+        {!loadingPets && !loadFailed && !ownPet && (
+          <div className="pets-create-overlay">
+            <form className="pets-create-card" onSubmit={createPet}>
+              <span className="pets-create-paw" aria-hidden="true">🐾</span>
+              <div>
+                <h2>Skaffa ett husdjur</h2>
+                <p>Välj ett djur och ge det ett namn.</p>
+              </div>
+              <fieldset className="pets-animal-options">
+                <legend>Välj ett djur</legend>
+                {loadingPetTypes ? (
+                  <p className="pets-image-status" role="status">
+                    Hämtar djurbilder...
+                  </p>
+                ) : petTypes.length ? petTypes.map((petType) => (
+                  <button
+                    type="button"
+                    key={petType.id}
+                    className={`pets-animal-option ${
+                      selectedAnimalId === petType.id ? 'is-selected' : ''
+                    }`}
+                    onClick={() => setSelectedAnimalId(petType.id)}
+                    aria-pressed={selectedAnimalId === petType.id}
+                  >
+                    <PetImage petType={petType} />
+                    <span>{petType.name}</span>
+                  </button>
+                )) : (
+                  <p className="pets-image-status" role="alert">
+                    Inga bilder hittades. Lägg till `pet1.png` i `public/pets`.
+                  </p>
+                )}
+              </fieldset>
+              <label className="pets-name-label" htmlFor="pet-name">
+                Namn
+                <input
+                  id="pet-name"
+                  type="text"
+                  value={petName}
+                  onChange={(event) => setPetName(event.target.value.slice(0, 32))}
+                  maxLength={32}
+                  autoComplete="off"
+                  placeholder="Skriv ett namn"
+                  required
+                />
+              </label>
+              <button
+                type="submit"
+                className="pets-primary-button"
+                disabled={
+                  savingPet ||
+                  loadingPetTypes ||
+                  !selectedAnimalId ||
+                  !petName.trim()
+                }
+              >
+                {savingPet ? 'Skapar...' : 'Skapa husdjur'}
+              </button>
+            </form>
+          </div>
+        )}
+
+        {errorMessage && (
+          <div className="pets-error" role="alert">
+            <span>{errorMessage}</span>
+            {loadFailed && (
+              <button type="button" onClick={retryLoadingPets}>
+                Försök igen
+              </button>
+            )}
+          </div>
+        )}
+
+        {feedingCameraPet && (
+          <div className="pets-camera-overlay">
+            <Camera
+              currentUser={currentUser}
+              captureOnly
+              onCaptureOnly={(capture) => feedPet(feedingCameraPet, capture)}
+              onClose={() => setFeedingCameraPet(null)}
+            />
+          </div>
+        )}
+      </div>
     </section>
   )
 }
