@@ -302,7 +302,8 @@
   object-fit: contain;
 }
 
-.christmas-tree-admin-delete {
+.christmas-tree-admin-delete,
+.christmas-tree-admin-restore {
   position: static;
   display: inline-flex;
   align-items: center;
@@ -327,6 +328,34 @@
 .christmas-tree-admin-delete svg {
   width: 15px;
   height: 15px;
+}
+
+.christmas-tree-admin-restore {
+  background: #356b4b;
+}
+
+.christmas-tree-admin-delete:disabled,
+.christmas-tree-admin-restore:disabled {
+  opacity: .6;
+  cursor: wait;
+}
+
+.christmas-tree-photo-dialog > .christmas-tree-admin-delete,
+.christmas-tree-photo-dialog > .christmas-tree-admin-restore {
+  position: static;
+  display: inline-flex;
+  width: auto;
+  height: auto;
+  border-radius: 10px;
+  font-size: 11px;
+}
+
+.christmas-tree-photo-dialog > .christmas-tree-admin-delete {
+  background: #75415f;
+}
+
+.christmas-tree-photo-dialog > .christmas-tree-admin-restore {
+  background: #356b4b;
 }
 
 .christmas-tree-photo-dialog-error {

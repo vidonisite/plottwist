@@ -46,9 +46,11 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
             <p>
               {notice.error
                 ? notice.error
-                : Number.isInteger(notice.remaining)
-                  ? `Du har ${notice.remaining} adminborttagningar kvar idag.`
-                  : 'Borttaget. Kvoten kunde inte uppdateras, kontrollera adminpanelen.'}
+                : notice.message
+                  ? notice.message
+                  : Number.isInteger(notice.remaining)
+                    ? `Du har ${notice.remaining} adminborttagningar kvar idag.`
+                    : 'Borttaget. Kvoten kunde inte uppdateras, kontrollera adminpanelen.'}
             </p>
             <button type="button" onClick={onDismiss}>Okej</button>
           </section>

@@ -5,6 +5,7 @@ import { Camera as CameraIcon } from 'lucide-react'
 import {
   client,
   tablesDB,
+  ADMIN_DELETIONS_TABLE_ID,
   DATABASE_ID,
   MESSAGES_TABLE_ID,
 } from './lib/appwrite.js'
@@ -34,6 +35,9 @@ export default function Chat({
   onScore,
 }) {
   const [messages, setMessages] = useState([])
+  const [adminDeletionMarkers, setAdminDeletionMarkers] = useState([])
+  const [adminDeletionMarkersLoaded, setAdminDeletionMarkersLoaded] = useState(false)
+  const [adminDeletionMarkersError, setAdminDeletionMarkersError] = useState('')
   const [draft, setDraft] = useState('')
   const [loading, setLoading] = useState(true)
   const [sending, setSending] = useState(false)
@@ -427,6 +431,9 @@ export default function Chat({
       return (
         message.senderId !== currentUserId &&
         message.type !== 'admin_deleted' &&
+        !adminDeletionMarkers.some(
+          (marker) => marker.messageId === message.$id
+        ) &&
         message.type !== 'game_move' &&
         message.type !== 'game_invite_response' &&
         message.type !== 'game_session_start' &&
@@ -444,6 +451,7 @@ export default function Chat({
     setNewMessagesCount(remainingUnread)
   }, [
     messages,
+    adminDeletionMarkers,
     currentUserId,
     membershipRowId,
     conversationId,
@@ -524,7 +532,117 @@ export default function Chat({
   }, [conversationId, currentUserId, loadMessages, applyRealtimeMessage])
 
   useEffect(() => {
-    if (loading || initialPositionDoneRef.current) return
+    let cancelled = false
+    let loaded = false
+    const pendingEvents = []
+
+    setAdminDeletionMarkers([])
+    setAdminDeletionMarkersLoaded(false)
+    setAdminDeletionMarkersError('')
+
+    if (!conversationId) {
+      setAdminDeletionMarkersLoaded(true)
+      return undefined
+    }
+
+    if (!ADMIN_DELETIONS_TABLE_ID) {
+      setAdminDeletionMarkersError(
+        'Adminborttagningstabellen är inte konfigurerad.'
+      )
+      setAdminDeletionMarkersLoaded(true)
+      return undefined
+    }
+
+    function applyMarkerEvent(rows, event) {
+      const marker = event.payload
+      if (!marker?.$id || marker.recordType !== 'deletion') return rows
+
+      if (event.events?.some((name) => name.endsWith('.delete'))) {
+        return rows.filter((item) => item.$id !== marker.$id)
+      }
+
+      return [
+        ...rows.filter((item) => item.$id !== marker.$id),
+        marker,
+      ]
+    }
+
+    const unsubscribe = client.subscribe(
+      `databases.${DATABASE_ID}.tables.${ADMIN_DELETIONS_TABLE_ID}.rows`,
+      (event) => {
+        const marker = event.payload
+        if (
+          marker?.conversationId !== conversationId ||
+          marker.recordType !== 'deletion'
+        ) {
+          return
+        }
+
+        if (!loaded) {
+          pendingEvents.push(event)
+          return
+        }
+
+        setAdminDeletionMarkers((previous) =>
+          applyMarkerEvent(previous, event)
+        )
+      }
+    )
+
+    async function loadMarkers() {
+      try {
+        const rows = []
+        let cursor = null
+
+        while (true) {
+          const queries = [
+            Query.equal('conversationId', [conversationId]),
+            Query.equal('recordType', ['deletion']),
+            Query.orderAsc('$id'),
+            Query.limit(100),
+          ]
+
+          if (cursor) queries.push(Query.cursorAfter(cursor))
+
+          const response = await tablesDB.listRows({
+            databaseId: DATABASE_ID,
+            tableId: ADMIN_DELETIONS_TABLE_ID,
+            queries,
+          })
+          rows.push(...response.rows)
+          if (response.rows.length < 100) break
+          cursor = response.rows[response.rows.length - 1].$id
+        }
+
+        let currentRows = rows
+        for (const event of pendingEvents) {
+          currentRows = applyMarkerEvent(currentRows, event)
+        }
+
+        if (cancelled) return
+        loaded = true
+        setAdminDeletionMarkers(currentRows)
+        setAdminDeletionMarkersLoaded(true)
+      } catch (error) {
+        if (cancelled) return
+        console.error('Adminborttagningarna kunde inte hämtas:', error)
+        setAdminDeletionMarkersError(
+          'Adminborttagningarna kunde inte hämtas. Kontrollera tabellens behörigheter.'
+        )
+        setAdminDeletionMarkersLoaded(true)
+      }
+    }
+
+    void loadMarkers()
+
+    return () => {
+      cancelled = true
+      unsubscribe()
+    }
+  }, [conversationId])
+
+  useEffect(() => {
+    if (loading || !adminDeletionMarkersLoaded || initialPositionDoneRef.current) return
 
     const animationFrame = requestAnimationFrame(() => {
       const container = messagesListRef.current
@@ -581,7 +699,13 @@ export default function Chat({
     })
 
     return () => cancelAnimationFrame(animationFrame)
-  }, [loading, messages, conversationId, updateReadPositionFromViewport])
+  }, [
+    loading,
+    adminDeletionMarkersLoaded,
+    messages,
+    conversationId,
+    updateReadPositionFromViewport,
+  ])
 
   useEffect(() => {
     if (!initialPositionDoneRef.current) return
@@ -769,6 +893,12 @@ export default function Chat({
       setAdminDeletionAnimation(null)
       try {
         const result = await executeAdminDeletions('delete', message.$id)
+        if (result.marker) {
+          setAdminDeletionMarkers((previous) => [
+            ...previous.filter((marker) => marker.$id !== result.marker.$id),
+            result.marker,
+          ])
+        }
         setAdminDeletionNotice({ remaining: result.remaining })
       } catch (error) {
         console.error('Adminborttagningen misslyckades:', error)
@@ -796,12 +926,46 @@ export default function Chat({
     const messageContent = messageRow.querySelector(
       '.message-bubble, .twist-message, .game-invite-card'
     )
+    const rect = (messageContent || messageRow).getBoundingClientRect()
+    const menuWidth = 170
+    const menuHeight = 100
+    const belowY = rect.bottom + 5
+
     setMessageMenu({
       message,
-      rect: (messageContent || messageRow).getBoundingClientRect(),
-      x: Math.max(8, Math.min(event.clientX, window.innerWidth - 170)),
-      y: Math.max(8, Math.min(event.clientY, window.innerHeight - 100)),
+      rect,
+      x: Math.max(8, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 8)),
+      y: belowY + menuHeight <= window.innerHeight - 8
+        ? belowY
+        : Math.max(8, rect.top - menuHeight - 5),
     })
+  }
+
+  async function restoreAdminMessage(message) {
+    if (
+      profile?.admin !== true ||
+      message?.type !== 'admin_deleted' ||
+      !message?.$id ||
+      deletingMessageId
+    ) {
+      return
+    }
+
+    setDeletingMessageId(message.$id)
+    setErrorMessage('')
+
+    try {
+      await executeAdminDeletions('restore', message.$id)
+      setAdminDeletionMarkers((previous) =>
+        previous.filter((marker) => marker.messageId !== message.$id)
+      )
+      setAdminDeletionNotice({ message: 'Meddelandet har återställts.' })
+    } catch (error) {
+      console.error('Adminborttagningen kunde inte återställas:', error)
+      setAdminDeletionNotice({ error: error.message })
+    } finally {
+      setDeletingMessageId(null)
+    }
   }
 
   function startEditingMessage(message) {
@@ -913,9 +1077,32 @@ export default function Chat({
     return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
   }
 
-  const visibleMessages = profile?.admin === true
-    ? messages
-    : messages.filter((message) => message.type !== 'admin_deleted')
+  const deletionMarkersByMessageId = new Map(
+    adminDeletionMarkers.map((marker) => [marker.messageId, marker])
+  )
+  const messagesWithDeletionMarkers = messages.map((message) => {
+    const marker = deletionMarkersByMessageId.get(message.$id)
+    if (!marker) return message
+
+    return {
+      ...message,
+      type: 'admin_deleted',
+      adminDeletionMarker: marker,
+      text: JSON.stringify({
+        deletedByName: marker.deletedByName || 'admin',
+        originalType: message.type,
+        originalText: message.text,
+      }),
+    }
+  })
+  const visibleMessages = adminDeletionMarkersError
+    ? []
+    : profile?.admin === true
+      ? messagesWithDeletionMarkers
+      : messagesWithDeletionMarkers.filter(
+        (message) => message.type !== 'admin_deleted'
+      )
+  const isLoadingMessages = loading || !adminDeletionMarkersLoaded
 
   return (
     <section className="page chat-page">
@@ -927,11 +1114,18 @@ export default function Chat({
             onScroll={updateReadPositionFromViewport}
             aria-live="polite"
           >
-            {loading && (
+            {isLoadingMessages && (
               <p className="empty-search">Hämtar meddelanden...</p>
             )}
 
-            {!loading && visibleMessages.length === 0 && (
+            {adminDeletionMarkersError && (
+              <p className="camera-error" role="alert">
+                {adminDeletionMarkersError}
+              </p>
+            )}
+
+            {!isLoadingMessages && !adminDeletionMarkersError &&
+              visibleMessages.length === 0 && (
               <p className="empty-search">
                 Här är det tomt än så länge. Säg hej! 💌
               </p>
@@ -978,6 +1172,24 @@ export default function Chat({
               const senderMember = chat?.members?.find((member) => member.userId === message.senderId)
               const senderName = senderMember?.username || 'Okänd'
               const showSenderName = isGroupChat && !isMine && !isSameSenderAsPrevious
+              const canShowAdminMenu =
+                profile?.admin === true &&
+                ADMIN_DELETABLE_TYPES.has(message.type)
+              const adminMenuButton = canShowAdminMenu ? (
+                <button
+                  type="button"
+                  className="admin-message-menu-button"
+                  aria-label="Öppna meddelandealternativ"
+                  title="Meddelandealternativ"
+                  onClick={(event) => {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    openMessageMenu(event, message)
+                  }}
+                >
+                  ⋯
+                </button>
+              ) : null
 
               return (
                 <div
@@ -1096,28 +1308,32 @@ export default function Chat({
                                     : 'Acceptera och spela'}
                                 </button>
                               )}
+                              {adminMenuButton}
                             </div>
                           )
                         })()
                       ) : message.type === 'twist' ? (
-                        <TwistMessage
-                          message={message}
-                          currentUserId={currentUserId}
-                          isMine={isMine}
-                          members={chat?.members || []}
-                          followingTwistIds={visibleMessages
-                            .slice(index + 1)
-                            .filter((item) =>
-                              item.type === 'twist' &&
-                              item.senderId !== currentUserId
-                            )
-                            .map((item) => item.$id)}
-                          openRequested={requestedTwistId === message.$id}
-                          onOpenRequestHandled={clearTwistOpenRequest}
-                          onOpenNextTwist={requestOpenTwist}
-                          onOpenFilter={openTwistCamera}
-                          onScore={onScore}
-                        />
+                        <div className="admin-twist-message">
+                          <TwistMessage
+                            message={message}
+                            currentUserId={currentUserId}
+                            isMine={isMine}
+                            members={chat?.members || []}
+                            followingTwistIds={visibleMessages
+                              .slice(index + 1)
+                              .filter((item) =>
+                                item.type === 'twist' &&
+                                item.senderId !== currentUserId
+                              )
+                              .map((item) => item.$id)}
+                            openRequested={requestedTwistId === message.$id}
+                            onOpenRequestHandled={clearTwistOpenRequest}
+                            onOpenNextTwist={requestOpenTwist}
+                            onOpenFilter={openTwistCamera}
+                            onScore={onScore}
+                          />
+                          {adminMenuButton}
+                        </div>
                       ) : message.type === 'admin_deleted' ? (
                         <div
                           className="message-bubble admin-deleted-message"
@@ -1131,10 +1347,23 @@ export default function Chat({
                               return 'admin'
                             }
                           })()}
+                          {profile?.admin === true &&
+                            message.adminDeletionMarker && (
+                              <button
+                                type="button"
+                                className="admin-message-restore-button"
+                                disabled={deletingMessageId === message.$id}
+                                onClick={() => restoreAdminMessage(message)}
+                              >
+                                {deletingMessageId === message.$id
+                                  ? 'Återställer...'
+                                  : 'Återställ'}
+                              </button>
+                            )}
                         </div>
                       ) : (
                         <div
-                          className={`message-bubble ${message.type === 'deleted' ? 'message-deleted' : ''}`}
+                          className={`message-bubble${message.type === 'deleted' ? ' message-deleted' : ''}${adminMenuButton ? ' has-admin-menu' : ''}`}
                         >
                           {editingMessageId === message.$id ? (
                             <form
@@ -1181,6 +1410,7 @@ export default function Chat({
                             }
                           )}
                         </span>
+                        {adminMenuButton}
                       </div>
                     )}
                   </div>
@@ -1194,22 +1424,6 @@ export default function Chat({
                       className="message-avatar"
                     />
                   )}
-                  {profile?.admin === true &&
-                    ADMIN_DELETABLE_TYPES.has(message.type) && (
-                      <button
-                        type="button"
-                        className="admin-message-menu-button"
-                        aria-label="Öppna meddelandealternativ"
-                        title="Meddelandealternativ"
-                        onClick={(event) => {
-                          event.preventDefault()
-                          event.stopPropagation()
-                          openMessageMenu(event, message)
-                        }}
-                      >
-                        ⋯
-                      </button>
-                    )}
                 </div>
               </div>
             )

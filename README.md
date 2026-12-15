@@ -148,22 +148,33 @@ för textmeddelanden, foton, videor, Twistar och spelinbjudningar. På julgranen
 öppnar administratören fotot och väljer samma åtgärd. Varje administratör får
 tre borttagningar per kalenderdag i tidszonen `Europe/Stockholm`. Borttagna
 meddelanden döljs för vanliga användare; andra administratörer ser en tonad,
-prickad markering med administratörens namn. Borttagningarna är mjuka och
-ändrar inte befintliga ägarbaserade raderingsfunktioner.
+prickad markering med administratörens namn. Återställning tar bort
+adminmarkeringen utan att återställa dagens kvot. Meddelanderaden ändras inte.
 
-Skapa en Appwrite-tabell för adminborttagningar med ID som konfigureras i
-`APPWRITE_ADMIN_DELETIONS_TABLE_ID`. Den behöver strängkolumnerna `adminId`
-(64 tecken), `dayKey` (10 tecken) och `messageId` (64 tecken). Aktivera Row
-Security och ge inte klientroller tabellbehörigheter. Skapa funktionen från
-`functions/admin-deletions`, tillåt inloggade användare att köra den och
-konfigurera `APPWRITE_API_KEY`, `APPWRITE_DATABASE_ID`, `APPWRITE_USERS_TABLE_ID`,
-`APPWRITE_MESSAGES_TABLE_ID` och `APPWRITE_ADMIN_DELETIONS_TABLE_ID`. API-nyckeln
-behöver läsa användarprofiler och adminborttagningstabellen, skapa och ta bort
-kvotposter där samt läsa och uppdatera meddelanderader. Funktionen kontrollerar
-att profilen har `admin: true` och använder unika kvotposter för att hindra
-samtidiga anrop från att överskrida dagsgränsen. Sätt
-`VITE_APPWRITE_ADMIN_DELETIONS_FUNCTION_ID` till funktions-ID:t i appens
-byggmiljö och bygg om appen.
+Ingen Appwrite-funktion behövs. Skapa ett Appwrite-team och lägg till de
+administratörer som ska få radera. Sätt `VITE_APPWRITE_ADMIN_TEAM_ID` till
+teamets ID och `VITE_APPWRITE_ADMIN_DELETIONS_TABLE_ID` till tabellens ID i
+appens byggmiljö.
+
+Använd tabellen för adminborttagningar och behåll befintliga String-kolumner
+`adminId` (64 tecken), `dayKey` (10 tecken) och `messageId` (64 tecken). Lägg
+till `recordType` (8 tecken, krävs), `conversationId` (64 tecken, valfri) och
+`deletedByName` (128 tecken, valfri). `recordType` är `quota` eller `deletion`.
+Skapa index för `recordType` + `conversationId` och
+`recordType` + `adminId` + `dayKey`.
+
+Aktivera Row Security. Sätt tabellbehörigheterna till **Create: admin-teamet**
+och **Delete: admin-teamet**; lämna tabellens **Read** och **Update** utan
+behörigheter. Rader med `recordType=deletion` får läsbehörigheten **Users**,
+medan kvotrader bara får läsas av admin-teamet. Båda radtyperna får
+radbehörigheten **Delete: admin-teamet**. Därför kan alla inloggade läsa
+borttagningsmarkeringar, men bara teammedlemmar kan skapa eller ta bort
+markeringar och kvotposter. Appens `admin: true`-profil styr vilka som ser
+adminverktygen; Appwrite-teamet styr själva skrivbehörigheten.
+
+Uppdatera appens byggvariabler och bygg/publicera appen. Gamla
+funktionsbaserade adminborttagningar som redan har ändrat meddelanderader
+migreras inte automatiskt.
 
 ### Grupphantering
 

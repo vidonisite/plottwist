@@ -10,6 +10,7 @@ import {
   client,
   storage,
   tablesDB,
+  ADMIN_DELETIONS_TABLE_ID,
   DATABASE_ID,
   MESSAGES_TABLE_ID,
   TWISTS_BUCKET_ID,
@@ -94,6 +95,7 @@ export default function ChristmasTree({
   const [isReturning, setIsReturning] = useState(false)
   const [adminDeletionAnimation, setAdminDeletionAnimation] = useState(null)
   const [adminDeletionNotice, setAdminDeletionNotice] = useState(null)
+  const [restoringPhotoId, setRestoringPhotoId] = useState(null)
   const adminDeletionTimerRef = useRef(null)
 
   const conversationId = event ? getTreeConversationId(event.year) : null
@@ -161,7 +163,51 @@ export default function ChristmasTree({
           cursor = response.rows[response.rows.length - 1].$id
         }
 
-        const items = (await Promise.all(rows.map(parseOrnament).filter(Boolean).map(async (row) => {
+        if (!ADMIN_DELETIONS_TABLE_ID) {
+          throw new Error('Adminborttagningstabellen är inte konfigurerad.')
+        }
+
+        const deletionMarkers = []
+        cursor = null
+        while (true) {
+          const queries = [
+            Query.equal('conversationId', [conversationId]),
+            Query.equal('recordType', ['deletion']),
+            Query.orderAsc('$id'),
+            Query.limit(100),
+          ]
+
+          if (cursor) queries.push(Query.cursorAfter(cursor))
+
+          const response = await tablesDB.listRows({
+            databaseId: DATABASE_ID,
+            tableId: ADMIN_DELETIONS_TABLE_ID,
+            queries,
+          })
+
+          deletionMarkers.push(...response.rows)
+          if (response.rows.length < 100) break
+          cursor = response.rows[response.rows.length - 1].$id
+        }
+
+        const markersByMessageId = new Map(
+          deletionMarkers.map((marker) => [marker.messageId, marker])
+        )
+        const visibleOrnaments = rows
+          .map((row) => {
+            const ornament = parseOrnament(row)
+            const marker = markersByMessageId.get(row.$id)
+
+            if (ornament && marker) {
+              ornament.deletedByName = marker.deletedByName || 'admin'
+              ornament.deletionMarkerId = marker.$id
+            }
+
+            return ornament
+          })
+          .filter((ornament) => ornament && (isAdmin || !ornament.deletedByName))
+
+        const items = (await Promise.all(visibleOrnaments.map(async (row) => {
           try {
             const photo = await getTwistFile(row.fileId)
             const url = URL.createObjectURL(photo)
@@ -213,11 +259,27 @@ export default function ChristmasTree({
       }
     )
 
+    const unsubscribeAdminDeletions = ADMIN_DELETIONS_TABLE_ID
+      ? client.subscribe(
+        `databases.${DATABASE_ID}.tables.${ADMIN_DELETIONS_TABLE_ID}.rows`,
+        (realtimeEvent) => {
+          const row = realtimeEvent.payload
+          if (
+            row?.conversationId === conversationId &&
+            row?.recordType === 'deletion'
+          ) {
+            void loadOrnaments()
+          }
+        }
+      )
+      : () => {}
+
     void loadOrnaments()
 
     return () => {
       cancelled = true
       unsubscribe()
+      unsubscribeAdminDeletions()
     }
   }, [conversationId, event?.testMode, isAdmin, onPendingPhotoChange, reloadToken])
 
@@ -461,6 +523,29 @@ export default function ChristmasTree({
     }, 1000)
   }
 
+  async function restoreTreePhotoAsAdmin(ornament) {
+    if (
+      !isAdmin ||
+      !ornament?.deletionMarkerId ||
+      !ornament.id ||
+      restoringPhotoId
+    ) {
+      return
+    }
+
+    setRestoringPhotoId(ornament.id)
+    try {
+      await executeAdminDeletions('restore', ornament.id)
+      setSelectedPhoto(null)
+      setAdminDeletionNotice({ message: 'Julgransbilden har återställts.' })
+    } catch (error) {
+      console.error('Julgransbilden kunde inte återställas av admin:', error)
+      setAdminDeletionNotice({ error: error.message })
+    } finally {
+      setRestoringPhotoId(null)
+    }
+  }
+
   return (
     <>
       <div
@@ -537,8 +622,7 @@ export default function ChristmasTree({
                 mouseEvent.stopPropagation()
                 if (
                   !pendingPhoto &&
-                  (!photoUnavailable || isAdmin) &&
-                  !ornament.deletedByName
+                  ((!photoUnavailable && !ornament.deletedByName) || isAdmin)
                 ) {
                   setSelectedPhoto({
                     ...ornament,
@@ -554,7 +638,7 @@ export default function ChristmasTree({
                 : photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto'}
               disabled={
                 (photoUnavailable && !isAdmin) ||
-                Boolean(ornament.deletedByName)
+                (Boolean(ornament.deletedByName) && !isAdmin)
               }
             >
               {photoUnavailable ? (
@@ -631,7 +715,18 @@ export default function ChristmasTree({
                 <p className="christmas-tree-photo-dialog-error" role="status">
                   Fotot kunde inte hämtas.
                 </p>
-                {isAdmin && (
+                {isAdmin && selectedPhoto.deletionMarkerId ? (
+                  <button
+                    type="button"
+                    className="christmas-tree-admin-restore"
+                    onClick={() => restoreTreePhotoAsAdmin(selectedPhoto)}
+                    disabled={restoringPhotoId === selectedPhoto.id}
+                  >
+                    {restoringPhotoId === selectedPhoto.id
+                      ? 'Återställer...'
+                      : 'Återställ bild'}
+                  </button>
+                ) : isAdmin && !selectedPhoto.deletedByName ? (
                   <button
                     type="button"
                     className="christmas-tree-admin-delete"
@@ -640,7 +735,7 @@ export default function ChristmasTree({
                     <Trash2 aria-hidden="true" />
                     Släng i skräp
                   </button>
-                )}
+                ) : null}
               </>
             ) : (
               <>
@@ -649,7 +744,18 @@ export default function ChristmasTree({
                   alt="Foto upphängt på julgranen"
                   onError={() => setFailedPhotoIds((ids) => new Set(ids).add(selectedPhoto.id))}
                 />
-                {isAdmin && (
+                {isAdmin && selectedPhoto.deletionMarkerId ? (
+                  <button
+                    type="button"
+                    className="christmas-tree-admin-restore"
+                    onClick={() => restoreTreePhotoAsAdmin(selectedPhoto)}
+                    disabled={restoringPhotoId === selectedPhoto.id}
+                  >
+                    {restoringPhotoId === selectedPhoto.id
+                      ? 'Återställer...'
+                      : 'Återställ bild'}
+                  </button>
+                ) : isAdmin && !selectedPhoto.deletedByName ? (
                   <button
                     type="button"
                     className="christmas-tree-admin-delete"
@@ -658,7 +764,7 @@ export default function ChristmasTree({
                     <Trash2 aria-hidden="true" />
                     Släng i skräp
                   </button>
-                )}
+                ) : null}
               </>
             )}
           </div>

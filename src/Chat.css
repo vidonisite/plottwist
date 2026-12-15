@@ -207,6 +207,7 @@
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 .message-bubble {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 7px;
@@ -227,6 +228,10 @@
 }
 
 .message-time { align-self: flex-end; opacity: .78; font-size: 9px; }
+
+.message-bubble.has-admin-menu {
+  padding-right: 40px;
+}
 
 .message-edited {
   align-self: flex-end;
@@ -292,29 +297,81 @@
 .admin-message-menu-button {
   position: absolute;
   z-index: 2;
-  top: 0;
-  right: 0;
+  top: 4px;
+  right: 4px;
   display: grid;
-  width: 28px;
-  height: 28px;
+  width: 23px;
+  height: 23px;
   place-items: center;
   padding: 0;
-  border: 1px solid var(--line);
+  border: 0;
   border-radius: 50%;
-  color: var(--text);
-  background: var(--panel);
-  box-shadow: 0 2px 8px rgb(32 24 39 / 15%);
+  color: currentColor;
+  background: transparent;
+  opacity: .42;
   font: inherit;
-  font-size: 19px;
+  font-size: 18px;
   line-height: 1;
   cursor: pointer;
 }
 
 .admin-message-menu-button:hover,
 .admin-message-menu-button:focus-visible {
-  border-color: var(--purple);
-  outline: 2px solid var(--purple);
-  outline-offset: 2px;
+  background: rgb(255 255 255 / 28%);
+  opacity: 1;
+}
+
+.admin-message-menu-button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.admin-twist-message {
+  position: relative;
+}
+
+.game-invite-card {
+  position: relative;
+}
+
+.admin-twist-message .admin-message-menu-button,
+.game-invite-card .admin-message-menu-button {
+  color: #201827;
+}
+
+.game-invite-card .admin-message-menu-button {
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+  font-size: 18px;
+  line-height: 1;
+}
+
+.game-invite-card .admin-message-menu-button:hover,
+.game-invite-card .admin-message-menu-button:focus-visible {
+  background: rgb(32 24 39 / 10%);
+  opacity: 1;
+}
+
+.admin-message-restore-button {
+  align-self: flex-start;
+  padding: 4px 8px;
+  border: 1px solid currentColor;
+  border-radius: 7px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 10px;
+  font-style: normal;
+  cursor: pointer;
+}
+
+.admin-message-restore-button:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 
 .message-context-menu button {
