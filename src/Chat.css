@@ -104,6 +104,20 @@
   transform-origin: center;
 }
 
+.admin-deletion-flight-pet {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.admin-deletion-flight-pet img {
+  max-width: 46%;
+  max-height: 82%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 5px rgb(35 55 31 / 25%));
+}
+
 .admin-deletion-notice-backdrop {
   position: fixed;
   z-index: 10004;

@@ -119,13 +119,17 @@ inloggade användare kan läsa gården; varje användares husdjursrad kan bara
 ändras eller tas bort av dess ägare. Ingen ny tabell, kolumn eller Appwrite-
 funktion behövs. Måltiderna följer svensk tid (`Europe/Stockholm`) kl. 08, 13
 och 15. Gården fyller huvudpanelen med ett animerat 3D-perspektivlandskap.
-Hovra över ett djur för att se djurets och ägarens namn. Att mata öppnar den
-befintliga Twist-kameran; bilden används bara lokalt och skickas eller laddas
-inte upp.
+Hovra över ett djur för att se djurets och ägarens namn. Klicka på ett djur för
+att öppna menyn med mata, släng och byt namn. Matning öppnar den befintliga
+Twist-kameran i ett litet fönster ovanpå gården; bilden används bara lokalt och
+skickas eller laddas inte upp.
 
 Husdjursbilder läses i nummerordning från `public/pets/`: `pet1.png`,
 `pet2.png`, `pet3.png` och så vidare. Lägg till nya bilder med nästa nummer;
 valen upptäcks automatiskt. Om en sparad bild saknas visas en tass som reserv.
+Varje användare kan ha högst tre husdjur. De kostar 20, 70 respektive 150
+Twist Score. Ägaren kan klicka på sitt djur för att mata det med kameran, slänga
+det med skräpanimationen och få tillbaka köpesumman eller byta namn.
 
 #### Skicka en PLOT TWIST-uppdatering
 

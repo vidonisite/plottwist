@@ -58,7 +58,7 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
             <img src="/skräp.png" alt="" draggable="false" />
           </div>
           <div
-            className="admin-deletion-flight"
+            className={`admin-deletion-flight${animation.image ? ' admin-deletion-flight-pet' : ''}`}
             style={{
               left: animation.startX,
               top: animation.startY,
@@ -72,6 +72,7 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
             }}
             aria-hidden="true"
           >
+            {animation.image && <img src={animation.image} alt="" draggable="false" />}
             <span>{animation.label}</span>
           </div>
         </>

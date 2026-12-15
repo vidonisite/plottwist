@@ -610,6 +610,56 @@ export default function App() {
     })
   }, [currentUser?.name])
 
+  const adjustTwistScore = useCallback((change) => {
+    if (!Number.isSafeInteger(change) || change === 0) {
+      return Promise.reject(new Error('Ogiltig Twist Score-ändring.'))
+    }
+
+    const updateScore = async () => {
+      let currentProfile = profileRef.current
+
+      if (!currentProfile?.$id && currentUser?.name) {
+        const rowId = currentUser.name.trim().toLowerCase()
+        currentProfile = await tablesDB.getRow({
+          databaseId: DATABASE_ID,
+          tableId: USERS_TABLE_ID,
+          rowId,
+        })
+        profileRef.current = currentProfile
+      }
+
+      if (!currentProfile?.$id) {
+        throw new Error('Din användarprofil kunde inte hittas i Appwrite.')
+      }
+
+      const currentScore = Number(currentProfile.twistscore)
+      const validScore =
+        Number.isSafeInteger(currentScore) && currentScore >= 0
+          ? currentScore
+          : 0
+      const nextScore = validScore + change
+
+      if (!Number.isSafeInteger(nextScore) || nextScore < 0) {
+        throw new Error('Du har inte tillräckligt med Twist Score.')
+      }
+
+      const updatedProfile = await tablesDB.updateRow({
+        databaseId: DATABASE_ID,
+        tableId: USERS_TABLE_ID,
+        rowId: currentProfile.$id,
+        data: { twistscore: nextScore },
+      })
+
+      profileRef.current = updatedProfile
+      setProfile(updatedProfile)
+      return updatedProfile
+    }
+
+    const result = scoreQueueRef.current.then(updateScore)
+    scoreQueueRef.current = result.catch(() => {})
+    return result
+  }, [currentUser?.name])
+
   useEffect(() => {
     let cancelled = false
 
@@ -2401,6 +2451,7 @@ export default function App() {
             <Pets
               currentUser={currentUser}
               profile={profile}
+              onAdjustTwistScore={adjustTwistScore}
               onExit={showCamera}
             />
           )}

@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ArrowLeft, PawPrint } from 'lucide-react'
+import { createPortal } from 'react-dom'
+import {
+  ArrowLeft,
+  Check,
+  PawPrint,
+  Pencil,
+  Plus,
+  Trash2,
+  Utensils,
+  X,
+} from 'lucide-react'
 import { Permission, Query, Role } from 'appwrite'
 
 import {
@@ -9,12 +19,16 @@ import {
   MESSAGES_TABLE_ID,
 } from './lib/appwrite.js'
 import { stableId } from './lib/stableId.js'
+import AdminDeletionEffects, {
+  getAdminDeletionAnimationDuration,
+} from './components/AdminDeletionEffects.jsx'
 import Camera from './Camera.jsx'
 import './Pets.css'
 
 const PETS_CONVERSATION_ID = 'plot-twist-pets'
 const PET_TIME_ZONE = 'Europe/Stockholm'
 const MEAL_HOURS = [8, 13, 15]
+const PET_PRICES = [20, 70, 150]
 const LEGACY_PET_TYPES = {
   cat: '🐱',
   dog: '🐶',
@@ -24,12 +38,11 @@ const LEGACY_PET_TYPES = {
 }
 
 function imageExists(src) {
-  return new Promise((resolve) => {
-    const image = new Image()
-    image.onload = () => resolve(image.naturalWidth > 0)
-    image.onerror = () => resolve(false)
-    image.src = src
-  })
+  return fetch(src, { method: 'HEAD', cache: 'force-cache' })
+    .then((response) =>
+      response.ok &&
+      response.headers.get('content-type')?.startsWith('image/png') === true
+    )
 }
 
 async function findPetTypes() {
@@ -55,7 +68,7 @@ function getPetType(animalId, petTypes) {
     id: animalId,
     name: animalId,
     emoji: LEGACY_PET_TYPES[animalId] || '🐾',
-    image: `/pets/${animalId}.png`,
+    image: petTypes[0]?.image || '',
   }
 }
 
@@ -139,9 +152,27 @@ function sortPets(pets) {
 
 function updatePetList(pets, pet) {
   return sortPets([
-    ...pets.filter((currentPet) => currentPet.ownerId !== pet.ownerId),
+    ...pets.filter((currentPet) => currentPet.rowId !== pet.rowId),
     pet,
   ])
+}
+
+function getPetSlot(pet) {
+  return Number.isInteger(pet.slot) && pet.slot >= 0 && pet.slot < PET_PRICES.length
+    ? pet.slot
+    : 0
+}
+
+function getPetPaidScore(pet) {
+  if (Number.isSafeInteger(pet.paidTwistScore) && pet.paidTwistScore >= 0) {
+    return pet.paidTwistScore
+  }
+
+  return Number.isInteger(pet.slot) &&
+    pet.slot >= 0 &&
+    pet.slot < PET_PRICES.length
+    ? PET_PRICES[pet.slot]
+    : 0
 }
 
 function getStoredPet(pet) {
@@ -149,28 +180,46 @@ function getStoredPet(pet) {
   return storedPet
 }
 
-function PetImage({ petType }) {
+function PetImage({ petType, imageClassName = '', large = false }) {
   return (
-    <span className="pet-animal-art" aria-hidden="true">
+    <span
+      className={`pet-animal-art${large ? ' pet-animal-art-large' : ''}`}
+      aria-hidden="true"
+    >
       <span>{petType.emoji}</span>
-      <img
-        src={petType.image}
-        alt=""
-        draggable="false"
-        onError={(event) => event.currentTarget.remove()}
-      />
+      {petType.image && (
+        <img
+          src={petType.image}
+          alt=""
+          draggable="false"
+          className={imageClassName}
+          onError={(event) => event.currentTarget.remove()}
+        />
+      )}
     </span>
   )
 }
 
-export default function Pets({ currentUser, profile, onExit }) {
+export default function Pets({
+  currentUser,
+  profile,
+  onExit,
+  onAdjustTwistScore,
+}) {
   const [pets, setPets] = useState([])
   const [loadingPets, setLoadingPets] = useState(true)
   const [loadingPetTypes, setLoadingPetTypes] = useState(true)
   const [savingPet, setSavingPet] = useState(false)
+  const [deletingPetId, setDeletingPetId] = useState('')
+  const [showCreatePet, setShowCreatePet] = useState(false)
   const [feedingCameraPet, setFeedingCameraPet] = useState(null)
   const [feedingPetId, setFeedingPetId] = useState('')
   const [feedingFood, setFeedingFood] = useState(null)
+  const [petMenu, setPetMenu] = useState(null)
+  const [renameName, setRenameName] = useState('')
+  const [renamingPetId, setRenamingPetId] = useState('')
+  const [petDeletionAnimation, setPetDeletionAnimation] = useState(null)
+  const [petDeletionNotice, setPetDeletionNotice] = useState(null)
   const [petTypes, setPetTypes] = useState([])
   const [selectedAnimalId, setSelectedAnimalId] = useState('')
   const [petName, setPetName] = useState('')
@@ -179,8 +228,18 @@ export default function Pets({ currentUser, profile, onExit }) {
   const [now, setNow] = useState(() => new Date())
   const feedingTimeoutRef = useRef(null)
   const feedingFoodUrlRef = useRef('')
+  const petDeletionTimerRef = useRef(null)
+  const petMenuRef = useRef(null)
   const currentUserId = currentUser?.$id
-  const ownPet = pets.find((pet) => pet.ownerId === currentUserId)
+  const ownPets = pets.filter((pet) => pet.ownerId === currentUserId)
+  const scoreValue = Number(profile?.twistscore)
+  const currentScore =
+    Number.isSafeInteger(scoreValue) && scoreValue >= 0 ? scoreValue : 0
+  const availablePetSlot = PET_PRICES.findIndex((_, slot) =>
+    !ownPets.some((pet) => getPetSlot(pet) === slot)
+  )
+  const canCreatePet = availablePetSlot !== -1
+  const nextPetPrice = canCreatePet ? PET_PRICES[availablePetSlot] : 0
 
   useEffect(() => {
     let cancelled = false
@@ -246,14 +305,23 @@ export default function Pets({ currentUser, profile, onExit }) {
 
     const unsubscribe = client.subscribe(
       `databases.${DATABASE_ID}.tables.${MESSAGES_TABLE_ID}.rows`,
-      ({ payload }) => {
+      ({ payload, events }) => {
         if (
           payload?.type !== 'pet' ||
           payload.conversationId !== PETS_CONVERSATION_ID
         ) return
 
+        const deleted = Array.isArray(events) &&
+          events.some((event) => event.endsWith('.delete'))
         if (snapshotInProgress) {
-          queuedRows.set(payload.$id, payload)
+          queuedRows.set(payload.$id, { payload, deleted })
+          return
+        }
+
+        if (deleted) {
+          setPets((currentPets) =>
+            currentPets.filter((pet) => pet.rowId !== payload.$id)
+          )
           return
         }
 
@@ -270,14 +338,19 @@ export default function Pets({ currentUser, profile, onExit }) {
         const loadedPets = await refreshPets()
         if (cancelled) return
 
-        const petsByOwner = new Map(
-          loadedPets.map((pet) => [pet.ownerId, pet])
+        const petsById = new Map(
+          loadedPets.map((pet) => [pet.rowId, pet])
         )
-        queuedRows.forEach((row) => {
-          const pet = parsePetRow(row)
-          if (pet) petsByOwner.set(pet.ownerId, pet)
+        queuedRows.forEach(({ payload, deleted }, rowId) => {
+          if (deleted) {
+            petsById.delete(rowId)
+            return
+          }
+
+          const pet = parsePetRow(payload)
+          if (pet) petsById.set(pet.rowId, pet)
         })
-        setPets(sortPets([...petsByOwner.values()]))
+        setPets(sortPets([...petsById.values()]))
         setErrorMessage('')
         setLoadFailed(false)
       } catch (error) {
@@ -350,10 +423,87 @@ export default function Pets({ currentUser, profile, onExit }) {
     if (feedingTimeoutRef.current) {
       window.clearTimeout(feedingTimeoutRef.current)
     }
+    if (petDeletionTimerRef.current) {
+      window.clearTimeout(petDeletionTimerRef.current)
+    }
     if (feedingFoodUrlRef.current) {
       URL.revokeObjectURL(feedingFoodUrlRef.current)
     }
   }, [])
+
+  useEffect(() => {
+    if (!petMenu) return undefined
+
+    function dismissPetMenu(event) {
+      if (event.type === 'keydown') {
+        if (event.key === 'Escape') setPetMenu(null)
+        return
+      }
+
+      const target = event.target
+      if (
+        petMenuRef.current?.contains(target) ||
+        (target instanceof Element && target.closest('.pets-animal-target'))
+      ) return
+
+      setPetMenu(null)
+    }
+
+    function closePetMenu() {
+      setPetMenu(null)
+    }
+
+    document.addEventListener('pointerdown', dismissPetMenu)
+    document.addEventListener('keydown', dismissPetMenu)
+    window.addEventListener('resize', closePetMenu)
+    return () => {
+      document.removeEventListener('pointerdown', dismissPetMenu)
+      document.removeEventListener('keydown', dismissPetMenu)
+      window.removeEventListener('resize', closePetMenu)
+    }
+  }, [petMenu])
+
+  function openPetMenu(event, pet) {
+    const targetRect = event.currentTarget.getBoundingClientRect()
+    const spriteRect = event.currentTarget
+      .querySelector('.pets-animal-sprite')
+      ?.getBoundingClientRect() || targetRect
+    const menuWidth = Math.min(224, window.innerWidth - 24)
+    const menuHeight = 270
+    const left = Math.min(
+      Math.max(12, targetRect.left + targetRect.width / 2 - menuWidth / 2),
+      window.innerWidth - menuWidth - 12
+    )
+    const belowTop = targetRect.bottom + 8
+    const top = Math.min(
+      Math.max(
+        belowTop + menuHeight <= window.innerHeight - 12
+          ? belowTop
+          : targetRect.top - menuHeight - 8,
+        12
+      ),
+      window.innerHeight - 12
+    )
+
+    if (petMenu?.petId === pet.rowId) {
+      setPetMenu(null)
+      return
+    }
+
+    setRenameName(pet.name)
+    setPetMenu({
+      petId: pet.rowId,
+      left,
+      top,
+      spriteRect: {
+        startX: spriteRect.left,
+        startY: spriteRect.top,
+        width: spriteRect.width,
+        height: spriteRect.height,
+      },
+      mode: 'actions',
+    })
+  }
 
   async function createPet(event) {
     event.preventDefault()
@@ -361,6 +511,7 @@ export default function Pets({ currentUser, profile, onExit }) {
     if (
       !currentUserId ||
       !name ||
+      !canCreatePet ||
       !petTypes.some((petType) => petType.id === selectedAnimalId) ||
       savingPet
     ) return
@@ -369,16 +520,40 @@ export default function Pets({ currentUser, profile, onExit }) {
     setErrorMessage('')
     setLoadFailed(false)
 
+    const slot = availablePetSlot
+    const price = PET_PRICES[slot]
     const newPet = {
       ownerId: currentUserId,
       ownerName: profile?.username || currentUser.name || 'En användare',
       animalId: selectedAnimalId,
       name: name.slice(0, 32),
+      slot,
+      paidTwistScore: price,
       fedMealKeys: [],
+    }
+    let charged = false
+    let refundAttempted = false
+    let refundSucceeded = false
+    let refundFailed = false
+
+    async function refundPurchase() {
+      if (!charged || refundAttempted) return
+      charged = false
+      refundAttempted = true
+      await onAdjustTwistScore(price)
+      refundSucceeded = true
     }
 
     try {
-      const rowId = await stableId(`pet:${currentUserId}`)
+      if (typeof onAdjustTwistScore !== 'function') {
+        throw new Error('Twist Score kunde inte uppdateras.')
+      }
+
+      const rowId = await stableId(
+        slot === 0
+          ? `pet:${currentUserId}`
+          : `pet:${currentUserId}:${slot + 1}`
+      )
       let row
 
       try {
@@ -389,6 +564,9 @@ export default function Pets({ currentUser, profile, onExit }) {
         })
       } catch (error) {
         if (error.code !== 404) throw error
+
+        await onAdjustTwistScore(-price)
+        charged = true
 
         try {
           row = await tablesDB.createRow({
@@ -414,22 +592,167 @@ export default function Pets({ currentUser, profile, onExit }) {
             tableId: MESSAGES_TABLE_ID,
             rowId,
           })
+          const concurrentPet = parsePetRow(row)
+          if (
+            !concurrentPet ||
+            concurrentPet.ownerId !== currentUserId ||
+            getPetSlot(concurrentPet) !== slot
+          ) throw createError
+
+          await refundPurchase()
         }
       }
 
       const savedPet = parsePetRow(row)
-      if (!savedPet) {
+      if (
+        !savedPet ||
+        savedPet.ownerId !== currentUserId ||
+        getPetSlot(savedPet) !== slot
+      ) {
         throw new Error('Husdjursposten kunde inte verifieras.')
       }
       setPets((currentPets) => updatePetList(currentPets, savedPet))
       setPetName('')
+      setShowCreatePet(false)
+      if (refundAttempted) {
+        setErrorMessage('Husdjursslotten fanns redan. Twist Score har återförts.')
+      }
     } catch (error) {
       console.error('Husdjuret kunde inte skapas:', error)
+      if (charged && !refundAttempted) {
+        try {
+          await refundPurchase()
+        } catch (refundError) {
+          refundFailed = true
+          console.error('Twist Score kunde inte återföras:', refundError)
+        }
+      }
       setErrorMessage(
-        `Husdjuret kunde inte skapas: ${error.message || 'Okänt fel'}`
+        refundFailed
+          ? `Husdjuret kunde inte skapas och Twist Score kunde inte återföras: ${error.message || 'Okänt fel'}`
+          : refundAttempted && !refundSucceeded
+            ? `Husdjuret kunde inte skapas; återbetalningen kunde inte bekräftas: ${error.message || 'Okänt fel'}`
+            : refundSucceeded
+              ? `Husdjuret kunde inte skapas. Twist Score har återförts: ${error.message || 'Okänt fel'}`
+            : `Husdjuret kunde inte skapas: ${error.message || 'Okänt fel'}`
       )
     } finally {
       setSavingPet(false)
+    }
+  }
+
+  function trashPet(pet) {
+    const price = getPetPaidScore(pet)
+    if (
+      pet.ownerId !== currentUserId ||
+      deletingPetId ||
+      !petMenu ||
+      (price > 0 && typeof onAdjustTwistScore !== 'function')
+    ) return
+
+    const petType = getPetType(pet.animalId, petTypes)
+    const animationDuration = getAdminDeletionAnimationDuration()
+    setDeletingPetId(pet.rowId)
+    setErrorMessage('')
+    setPetMenu(null)
+    setPetDeletionNotice(null)
+    setPetDeletionAnimation({
+      ...petMenu.spriteRect,
+      label: `${petType.emoji} ${pet.name}`,
+      image: petType.image || '',
+    })
+
+    petDeletionTimerRef.current = window.setTimeout(async () => {
+      setPetDeletionAnimation(null)
+      let refunded = false
+      let refundCompensationFailed = false
+
+      try {
+        if (price > 0) {
+          await onAdjustTwistScore(price)
+          refunded = true
+        }
+
+        try {
+          await tablesDB.deleteRow({
+            databaseId: DATABASE_ID,
+            tableId: MESSAGES_TABLE_ID,
+            rowId: pet.rowId,
+          })
+        } catch (deleteError) {
+          if (refunded) {
+            try {
+              await onAdjustTwistScore(-price)
+              refunded = false
+            } catch (rollbackError) {
+              refundCompensationFailed = true
+              throw new Error(
+                `Husdjuret kunde inte slängas (${deleteError.message || 'Okänt fel'}) och återbetalningen kunde inte dras tillbaka (${rollbackError.message || 'Okänt fel'}).`
+              )
+            }
+          }
+          throw deleteError
+        }
+
+        setPets((currentPets) =>
+          currentPets.filter((currentPet) => currentPet.rowId !== pet.rowId)
+        )
+        setPetDeletionNotice({
+          message: price > 0
+            ? `${pet.name} har slängts. Du fick tillbaka ${price} Twist Score.`
+            : `${pet.name} har slängts. Ingen återbetalning behövdes.`,
+        })
+      } catch (error) {
+        console.error('Husdjuret kunde inte slängas:', error)
+        setPetDeletionNotice({
+          error: refundCompensationFailed
+            ? `Husdjuret kunde inte slängas. Återbetalningen kan ha genomförts och kontot kunde inte justeras tillbaka: ${error.message || 'Okänt fel'}`
+            : refunded
+              ? `Husdjuret kunde inte slängas och Twist Score återbetalades inte: ${error.message || 'Okänt fel'}`
+              : `Husdjuret kunde inte slängas: ${error.message || 'Okänt fel'}`,
+        })
+      } finally {
+        petDeletionTimerRef.current = null
+        setDeletingPetId('')
+      }
+    }, animationDuration)
+  }
+
+  async function renamePet(event, pet) {
+    event.preventDefault()
+    const name = renameName.trim().slice(0, 32)
+    if (
+      pet.ownerId !== currentUserId ||
+      !name ||
+      renamingPetId
+    ) return
+
+    if (name === pet.name) {
+      setPetMenu(null)
+      return
+    }
+
+    setRenamingPetId(pet.rowId)
+    setErrorMessage('')
+
+    const updatedPet = { ...pet, name }
+    try {
+      await tablesDB.updateRow({
+        databaseId: DATABASE_ID,
+        tableId: MESSAGES_TABLE_ID,
+        rowId: pet.rowId,
+        data: { text: JSON.stringify(getStoredPet(updatedPet)) },
+      })
+      setPets((currentPets) => updatePetList(currentPets, updatedPet))
+      setPetMenu(null)
+    } catch (error) {
+      console.error('Husdjurets namn kunde inte ändras:', error)
+      setErrorMessage(
+        `Husdjurets namn kunde inte ändras: ${error.message || 'Okänt fel'}`
+      )
+      setPetMenu(null)
+    } finally {
+      setRenamingPetId('')
     }
   }
 
@@ -441,6 +764,7 @@ export default function Pets({ currentUser, profile, onExit }) {
     ) return
 
     setErrorMessage('')
+    setPetMenu(null)
     setFeedingCameraPet(pet)
   }
 
@@ -501,6 +825,16 @@ export default function Pets({ currentUser, profile, onExit }) {
     }
   }
 
+  const activeMenuPet = petMenu
+    ? pets.find((pet) => pet.rowId === petMenu.petId)
+    : null
+  const activeMenuIsOwner = activeMenuPet?.ownerId === currentUserId
+  const activeMenuCanFeed = Boolean(
+    activeMenuIsOwner &&
+    activeMenuPet &&
+    getDueMealKeys(activeMenuPet, now).length
+  )
+
   return (
     <section className="workspace-view pets-view">
       <div
@@ -551,6 +885,34 @@ export default function Pets({ currentUser, profile, onExit }) {
             </span>
             <small>Mat kl. 08 · 13 · 15</small>
           </div>
+          <button
+            type="button"
+            className="pets-add-button"
+            onClick={() => {
+              setErrorMessage('')
+              setPetMenu(null)
+              setShowCreatePet(true)
+            }}
+            disabled={loadingPets || loadFailed || !canCreatePet}
+            aria-label={
+              canCreatePet
+                ? `Lägg till husdjur för ${nextPetPrice} Twist Score`
+                : 'Du har redan tre husdjur'
+            }
+            title={
+              canCreatePet
+                ? `Lägg till husdjur · ${nextPetPrice} Twist Score`
+                : 'Du kan ha högst tre husdjur'
+            }
+          >
+            <Plus aria-hidden="true" />
+          </button>
+          {!loadingPets && !loadFailed && ownPets.length === 0 && (
+            <div className="pets-first-pet-hint" aria-hidden="true">
+              <span>Skapa ditt första husdjur här</span>
+              <strong>↗</strong>
+            </div>
+          )}
         </header>
 
         <div className="pets-world-caption" aria-hidden="true">
@@ -570,13 +932,12 @@ export default function Pets({ currentUser, profile, onExit }) {
           const scale = 0.7 + lane * 0.12
 
           return (
-            <button
-              type="button"
+            <div
               key={pet.rowId}
               className={[
                 'pets-animal-track',
-                canFeed ? 'can-feed' : '',
                 isFeeding ? 'is-feeding' : '',
+                deletingPetId === pet.rowId ? 'is-being-deleted' : '',
               ].filter(Boolean).join(' ')}
               style={{
                 '--pet-left': `${left}%`,
@@ -586,43 +947,203 @@ export default function Pets({ currentUser, profile, onExit }) {
                 '--pet-run-duration': `${14 + (index % 4) * 2.5}s`,
                 '--pet-layer': lane,
               }}
-              onClick={() => canFeed && openFeedingCamera(pet)}
-              aria-disabled={!canFeed}
-              aria-label={`${pet.name}, skapat av ${pet.ownerName || 'en användare'}${canFeed ? '. Klicka för att öppna kameran och mata.' : ''}`}
-              title={`${pet.name} · skapat av ${pet.ownerName || 'en användare'}`}
             >
-              <span className="pets-animal-shadow" aria-hidden="true" />
-              <span className="pets-animal-sprite">
-                <img
-                  src={petType.image}
-                  alt=""
-                  draggable="false"
-                  className="pets-animal-image"
-                />
-                {isFeeding && (
-                  <img
-                    className="pets-twist-bite"
-                    src={feedingFood?.petId === pet.rowId ? feedingFood.url : ''}
-                    alt=""
-                    aria-hidden="true"
+              <div
+                className="pets-animal-target"
+                role="button"
+                tabIndex={0}
+                aria-haspopup="menu"
+                aria-expanded={petMenu?.petId === pet.rowId}
+                aria-label={`${isOwnPet ? 'Hantera' : 'Visa'} ${pet.name}, skapat av ${pet.ownerName || 'en användare'}`}
+                title={`${pet.name} · skapat av ${pet.ownerName || 'en användare'}`}
+                onClick={(event) => openPetMenu(event, pet)}
+                onKeyDown={(event) => {
+                  if (!['Enter', ' '].includes(event.key)) return
+                  event.preventDefault()
+                  openPetMenu(event, pet)
+                }}
+              >
+                <span className="pets-animal-shadow" aria-hidden="true" />
+                <span className="pets-animal-sprite">
+                  <PetImage
+                    petType={petType}
+                    large
+                    imageClassName="pets-animal-image"
                   />
-                )}
-              </span>
-              <span className="pets-animal-tooltip">
-                <strong>{pet.name}</strong>
-                <span>Skapat av {pet.ownerName || 'en användare'}</span>
-                {canFeed && <em>Öppna Twist-kameran för att mata</em>}
-                {isOwnPet && !dueMeals.length && (
-                  <em>{getNextMealLabel(now)}</em>
-                )}
-              </span>
-            </button>
+                  {isFeeding && feedingFood?.petId === pet.rowId && (
+                    <img
+                      className="pets-twist-bite"
+                      src={feedingFood.url}
+                      alt=""
+                      aria-hidden="true"
+                    />
+                  )}
+                </span>
+                <span className="pets-animal-tooltip">
+                  <strong>{pet.name}</strong>
+                  <span>Skapat av {pet.ownerName || 'en användare'}</span>
+                  {canFeed && <em>Öppna Twist-kameran för att mata</em>}
+                  {isOwnPet && !dueMeals.length && (
+                    <em>{getNextMealLabel(now)}</em>
+                  )}
+                </span>
+              </div>
+            </div>
           )
         })}
 
-        {!loadingPets && !loadFailed && !ownPet && (
+        {petMenu && activeMenuPet && createPortal(
+          <div
+            ref={petMenuRef}
+            className="pets-action-menu"
+            style={{ left: petMenu.left, top: petMenu.top }}
+            role="menu"
+            aria-label={`Åtgärder för ${activeMenuPet.name}`}
+          >
+            <header>
+              <div>
+                <strong>{activeMenuPet.name}</strong>
+                <small>
+                  Skapat av {activeMenuPet.ownerName || 'en användare'}
+                </small>
+              </div>
+              <button
+                type="button"
+                className="pets-menu-close"
+                onClick={() => setPetMenu(null)}
+                aria-label="Stäng menyn"
+                autoFocus={!activeMenuCanFeed && petMenu.mode === 'actions'}
+              >
+                <X aria-hidden="true" />
+              </button>
+            </header>
+            {petMenu.mode === 'rename' && activeMenuIsOwner ? (
+              <form
+                className="pets-rename-form"
+                onSubmit={(event) => renamePet(event, activeMenuPet)}
+              >
+                <label htmlFor="pets-rename-name">Nytt namn</label>
+                <input
+                  id="pets-rename-name"
+                  type="text"
+                  value={renameName}
+                  onChange={(event) =>
+                    setRenameName(event.target.value.slice(0, 32))
+                  }
+                  maxLength={32}
+                  autoComplete="off"
+                  autoFocus
+                  required
+                />
+                <div>
+                  <button
+                    type="button"
+                    onClick={() => setPetMenu({ ...petMenu, mode: 'actions' })}
+                    disabled={Boolean(renamingPetId)}
+                  >
+                    Avbryt
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={
+                      Boolean(renamingPetId) ||
+                      !renameName.trim() ||
+                      renameName.trim() === activeMenuPet.name
+                    }
+                  >
+                    <Check aria-hidden="true" />
+                    Spara
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pets-action-item"
+                  onClick={() => openFeedingCamera(activeMenuPet)}
+                  disabled={!activeMenuCanFeed || Boolean(deletingPetId)}
+                  autoFocus={activeMenuCanFeed && petMenu.mode === 'actions'}
+                >
+                  <Utensils aria-hidden="true" />
+                  <span>
+                    <strong>Mata</strong>
+                    <small>
+                      {activeMenuIsOwner
+                        ? activeMenuCanFeed
+                          ? 'Öppna kameran'
+                          : getNextMealLabel(now)
+                        : 'Bara ägaren kan mata'}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pets-action-item pets-action-trash"
+                  onClick={() => trashPet(activeMenuPet)}
+                  disabled={
+                    !activeMenuIsOwner ||
+                    Boolean(deletingPetId) ||
+                    (getPetPaidScore(activeMenuPet) > 0 &&
+                      typeof onAdjustTwistScore !== 'function')
+                  }
+                >
+                  <Trash2 aria-hidden="true" />
+                  <span>
+                    <strong>Släng</strong>
+                    <small>
+                      {activeMenuIsOwner
+                        ? getPetPaidScore(activeMenuPet) > 0
+                          ? `Få tillbaka ${getPetPaidScore(activeMenuPet)} Twist Score`
+                          : 'Inget köp att återbetala'
+                        : 'Bara ägaren kan slänga'}
+                    </small>
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className="pets-action-item"
+                  onClick={() => {
+                    setRenameName(activeMenuPet.name)
+                    setPetMenu({ ...petMenu, mode: 'rename' })
+                  }}
+                  disabled={
+                    !activeMenuIsOwner ||
+                    Boolean(renamingPetId) ||
+                    Boolean(deletingPetId)
+                  }
+                >
+                  <Pencil aria-hidden="true" />
+                  <span>
+                    <strong>Byt namn</strong>
+                    <small>
+                      {activeMenuIsOwner
+                        ? 'Ändra husdjurets namn'
+                        : 'Bara ägaren kan byta namn'}
+                    </small>
+                  </span>
+                </button>
+              </>
+            )}
+          </div>,
+          document.body
+        )}
+
+        {showCreatePet && !loadingPets && !loadFailed && canCreatePet && (
           <div className="pets-create-overlay">
             <form className="pets-create-card" onSubmit={createPet}>
+              <button
+                type="button"
+                className="pets-create-close"
+                onClick={() => setShowCreatePet(false)}
+                aria-label="Stäng"
+                title="Stäng"
+              >
+                <X aria-hidden="true" />
+              </button>
               <span className="pets-create-paw" aria-hidden="true">🐾</span>
               <div>
                 <h2>Skaffa ett husdjur</h2>
@@ -666,6 +1187,15 @@ export default function Pets({ currentUser, profile, onExit }) {
                   required
                 />
               </label>
+              <p className="pets-purchase-price">
+                Kostar {nextPetPrice} Twist Score. Du har {currentScore} Twist
+                Score.
+              </p>
+              {currentScore < nextPetPrice && (
+                <p className="pets-score-warning" role="status">
+                  Du behöver {nextPetPrice - currentScore} Twist Score till.
+                </p>
+              )}
               <button
                 type="submit"
                 className="pets-primary-button"
@@ -673,10 +1203,13 @@ export default function Pets({ currentUser, profile, onExit }) {
                   savingPet ||
                   loadingPetTypes ||
                   !selectedAnimalId ||
-                  !petName.trim()
+                  !petName.trim() ||
+                  currentScore < nextPetPrice
                 }
               >
-                {savingPet ? 'Skapar...' : 'Skapa husdjur'}
+                {savingPet
+                  ? 'Köper...'
+                  : `Köp husdjur · ${nextPetPrice} Twist Score`}
               </button>
             </form>
           </div>
@@ -703,6 +1236,11 @@ export default function Pets({ currentUser, profile, onExit }) {
             />
           </div>
         )}
+        <AdminDeletionEffects
+          animation={petDeletionAnimation}
+          notice={petDeletionNotice}
+          onDismiss={() => setPetDeletionNotice(null)}
+        />
       </div>
     </section>
   )
