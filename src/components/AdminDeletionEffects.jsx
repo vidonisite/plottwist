@@ -1,6 +1,11 @@
 import { createPortal } from 'react-dom'
 
+export function getAdminDeletionAnimationDuration() {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 1 : 2800
+}
+
 export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
+  const animationDuration = getAdminDeletionAnimationDuration()
   const trashWidth = animation
     ? Math.min(180, window.innerWidth - 24, (window.innerHeight - 24) * 1169 / 1920)
     : 0
@@ -28,6 +33,10 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
   const messageTargetY = animation
     ? targetTrashY + trashHeight * 0.39 - animation.height / 2
     : 0
+  const messageTopTargetX = animation
+    ? window.innerWidth / 2 - animation.width / 2
+    : 0
+  const messageTopTargetY = 16
 
   return createPortal(
     <>
@@ -42,6 +51,7 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
               height: trashHeight,
               '--admin-trash-dx': `${targetTrashX - startTrashX}px`,
               '--admin-trash-dy': `${targetTrashY - startTrashY}px`,
+              '--admin-deletion-animation-duration': `${animationDuration}ms`,
             }}
             aria-hidden="true"
           >
@@ -56,6 +66,9 @@ export default function AdminDeletionEffects({ animation, notice, onDismiss }) {
               height: animation.height,
               '--admin-trash-dx': `${messageTargetX - animation.startX}px`,
               '--admin-trash-dy': `${messageTargetY - animation.startY}px`,
+              '--admin-trash-top-dx': `${messageTopTargetX - animation.startX}px`,
+              '--admin-trash-top-dy': `${messageTopTargetY - animation.startY}px`,
+              '--admin-deletion-animation-duration': `${animationDuration}ms`,
             }}
             aria-hidden="true"
           >

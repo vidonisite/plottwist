@@ -17,7 +17,9 @@ import {
 } from '../lib/appwrite.js'
 import { getTwistFile } from '../lib/twistMedia.js'
 import { executeAdminDeletions } from '../lib/adminDeletions.js'
-import AdminDeletionEffects from '../components/AdminDeletionEffects.jsx'
+import AdminDeletionEffects, {
+  getAdminDeletionAnimationDuration,
+} from '../components/AdminDeletionEffects.jsx'
 
 import './christmasTree.css'
 
@@ -507,7 +509,7 @@ export default function ChristmasTree({
         console.error('Julgransbilden kunde inte tas bort av admin:', error)
         setAdminDeletionNotice({ error: error.message })
       }
-    }, 1000)
+    }, getAdminDeletionAnimationDuration())
   }
 
   async function restoreTreePhotoAsAdmin(ornament) {

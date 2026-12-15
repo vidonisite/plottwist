@@ -77,7 +77,7 @@
   z-index: 10003;
   pointer-events: none;
   transform-origin: center;
-  animation: admin-trash-travel 1s cubic-bezier(.22, .65, .25, 1) both;
+  animation: admin-trash-travel var(--admin-deletion-animation-duration, 2800ms) cubic-bezier(.22, .65, .25, 1) both;
 }
 
 .admin-deletion-trash img {
@@ -99,7 +99,7 @@
   color: #201827;
   background: #eee8f2;
   box-shadow: 0 6px 22px rgb(32 24 39 / 20%);
-  animation: admin-message-into-trash 1s cubic-bezier(.32, .03, .55, 1) both;
+  animation: admin-message-into-trash var(--admin-deletion-animation-duration, 2800ms) cubic-bezier(.32, .03, .55, 1) both;
   pointer-events: none;
   transform-origin: center;
 }
@@ -164,7 +164,7 @@
 @keyframes admin-trash-travel {
   0% { opacity: 0; transform: scale(.16) rotate(-12deg); }
   8% { opacity: 1; transform: scale(.72) rotate(0); }
-  30% {
+  45% {
     opacity: 1;
     transform: translate(var(--admin-trash-dx), var(--admin-trash-dy)) scale(1);
   }
@@ -180,14 +180,25 @@
     transform: translate(0, 0) scale(1);
     opacity: 1;
   }
+  5% {
+    z-index: 10004;
+    transform: translate(0, 0) scale(.82);
+    opacity: 1;
+  }
+  38%,
   49.9% {
     z-index: 10004;
-    transform: translate(var(--admin-trash-dx), var(--admin-trash-dy)) scale(1);
+    transform: translate(var(--admin-trash-top-dx), var(--admin-trash-top-dy)) scale(.82);
     opacity: 1;
   }
   50% {
     z-index: 10002;
-    transform: translate(var(--admin-trash-dx), var(--admin-trash-dy)) scale(.9);
+    transform: translate(var(--admin-trash-top-dx), var(--admin-trash-top-dy)) scale(.82);
+    opacity: 1;
+  }
+  78% {
+    z-index: 10002;
+    transform: translate(var(--admin-trash-dx), var(--admin-trash-dy)) scale(.65);
     opacity: 1;
   }
   100% {

@@ -24,7 +24,9 @@ import {
   ADMIN_DELETIONS_PER_DAY,
   executeAdminDeletions,
 } from '../lib/adminDeletions.js'
-import AdminDeletionEffects from './AdminDeletionEffects.jsx'
+import AdminDeletionEffects, {
+  getAdminDeletionAnimationDuration,
+} from './AdminDeletionEffects.jsx'
 import {
   CAMERA_IMAGE_NOTICE_CONVERSATION_ID,
   CAMERA_IMAGE_NOTICE_TYPE,
@@ -532,7 +534,7 @@ export default function AdminPanel({
       } finally {
         setDeletingFlaggedMessageId(null)
       }
-    }, 1000)
+    }, getAdminDeletionAnimationDuration())
   }
 
   function addKeyword(event) {

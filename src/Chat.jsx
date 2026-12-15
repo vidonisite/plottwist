@@ -15,7 +15,9 @@ import TwistMessage from './TwistMessage.jsx'
 import Camera from './Camera.jsx'
 import ProfileAvatar from './components/ProfileAvatar.jsx'
 import ProfileUsername from './components/ProfileUsername.jsx'
-import AdminDeletionEffects from './components/AdminDeletionEffects.jsx'
+import AdminDeletionEffects, {
+  getAdminDeletionAnimationDuration,
+} from './components/AdminDeletionEffects.jsx'
 import { executeAdminDeletions } from './lib/adminDeletions.js'
 import './Chat.css'
 
@@ -900,7 +902,7 @@ export default function Chat({
       } finally {
         setDeletingMessageId(null)
       }
-    }, 1000)
+    }, getAdminDeletionAnimationDuration())
   }
 
   function openMessageMenu(event, message) {
