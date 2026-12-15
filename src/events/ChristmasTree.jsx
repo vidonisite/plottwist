@@ -488,25 +488,12 @@ export default function ChristmasTree({
       return
     }
 
-    const targetX = Math.max(12, window.innerWidth - 74)
-    const targetY = 14
-    const startTrashX = Math.min(
-      ornament.rect.right + 8,
-      window.innerWidth - 64
-    )
-    const startTrashY = Math.max(
-      12,
-      Math.min(ornament.rect.top, window.innerHeight - 64)
-    )
     setAdminDeletionNotice(null)
     setAdminDeletionAnimation({
       startX: ornament.rect.left,
       startY: ornament.rect.top,
       width: ornament.rect.width,
-      targetX,
-      targetY,
-      startTrashX,
-      startTrashY,
+      height: ornament.rect.height,
       label: 'Julgransbild',
     })
 

@@ -491,21 +491,13 @@ export default function AdminPanel({
     const rect = event.currentTarget
       .closest('.admin-flagged-message')
       .getBoundingClientRect()
-    const targetX = Math.max(12, window.innerWidth - 74)
-    const targetY = 14
-    const startTrashX = Math.min(rect.right + 8, window.innerWidth - 64)
-    const startTrashY = Math.max(12, Math.min(rect.top, window.innerHeight - 64))
-
     setDeletingFlaggedMessageId(message.$id)
     setAdminDeletionNotice(null)
     setAdminDeletionAnimation({
       startX: rect.left,
       startY: rect.top,
       width: Math.min(rect.width, window.innerWidth - 24),
-      targetX,
-      targetY,
-      startTrashX,
-      startTrashY,
+      height: rect.height,
       label: message.text.slice(0, 100),
     })
 
