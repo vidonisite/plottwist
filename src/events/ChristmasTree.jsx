@@ -5,6 +5,7 @@ import {
   Query,
   Role,
 } from 'appwrite'
+import { Trash2 } from 'lucide-react'
 import {
   client,
   storage,
@@ -14,6 +15,8 @@ import {
   TWISTS_BUCKET_ID,
 } from '../lib/appwrite.js'
 import { getTwistFile } from '../lib/twistMedia.js'
+import { executeAdminDeletions } from '../lib/adminDeletions.js'
+import AdminDeletionEffects from '../components/AdminDeletionEffects.jsx'
 
 import './christmasTree.css'
 
@@ -27,7 +30,17 @@ function getTreeConversationId(year) {
 
 function parseOrnament(row) {
   try {
-    const placement = JSON.parse(row.text)
+    let text = row.text
+    let deletedByName = null
+
+    if (row.type === 'admin_deleted') {
+      const deleted = JSON.parse(row.text)
+      if (deleted.originalType !== TREE_MESSAGE_TYPE) return null
+      text = deleted.originalText
+      deletedByName = deleted.deletedByName || 'admin'
+    }
+
+    const placement = JSON.parse(text)
     const x = Number(placement.x)
     const y = Number(placement.y)
 
@@ -46,6 +59,7 @@ function parseOrnament(row) {
       x: Math.min(92, Math.max(8, x)),
       y: Math.min(92, Math.max(8, y)),
       createdAt: row.$createdAt,
+      deletedByName,
     }
   } catch (error) {
     console.error('Ett foto på julgranen kunde inte läsas:', error)
@@ -55,6 +69,7 @@ function parseOrnament(row) {
 
 export default function ChristmasTree({
   currentUser,
+  isAdmin = false,
   event,
   pendingPhoto,
   onPendingPhotoChange,
@@ -77,6 +92,9 @@ export default function ChristmasTree({
   const [selectedPhoto, setSelectedPhoto] = useState(null)
   const [reloadToken, setReloadToken] = useState(0)
   const [isReturning, setIsReturning] = useState(false)
+  const [adminDeletionAnimation, setAdminDeletionAnimation] = useState(null)
+  const [adminDeletionNotice, setAdminDeletionNotice] = useState(null)
+  const adminDeletionTimerRef = useRef(null)
 
   const conversationId = event ? getTreeConversationId(event.year) : null
 
@@ -122,7 +140,10 @@ export default function ChristmasTree({
         while (true) {
           const queries = [
             Query.equal('conversationId', [conversationId]),
-            Query.equal('type', [TREE_MESSAGE_TYPE]),
+            Query.equal(
+              'type',
+              isAdmin ? [TREE_MESSAGE_TYPE, 'admin_deleted'] : [TREE_MESSAGE_TYPE]
+            ),
             Query.orderAsc('$id'),
             Query.limit(100),
           ]
@@ -184,7 +205,8 @@ export default function ChristmasTree({
         const row = realtimeEvent.payload
         if (
           row?.conversationId === conversationId &&
-          row?.type === TREE_MESSAGE_TYPE
+          (row?.type === TREE_MESSAGE_TYPE ||
+            (isAdmin && row?.type === 'admin_deleted'))
         ) {
           void loadOrnaments()
         }
@@ -197,7 +219,7 @@ export default function ChristmasTree({
       cancelled = true
       unsubscribe()
     }
-  }, [conversationId, event?.testMode, onPendingPhotoChange, reloadToken])
+  }, [conversationId, event?.testMode, isAdmin, onPendingPhotoChange, reloadToken])
 
   useLayoutEffect(() => {
     const panel = panelRef.current
@@ -259,6 +281,7 @@ export default function ChristmasTree({
   }, [Boolean(pendingPhoto)])
 
   useEffect(() => () => window.clearTimeout(returnTimerRef.current), [])
+  useEffect(() => () => window.clearTimeout(adminDeletionTimerRef.current), [])
 
   useEffect(() => {
     if (!selectedPhoto) return undefined
@@ -398,6 +421,46 @@ export default function ChristmasTree({
     }
   }
 
+  function deleteTreePhotoAsAdmin(ornament) {
+    if (!isAdmin || ornament.deletedByName || !ornament.id || !ornament.rect) {
+      return
+    }
+
+    const targetX = Math.max(12, window.innerWidth - 74)
+    const targetY = 14
+    const startTrashX = Math.min(
+      ornament.rect.right + 8,
+      window.innerWidth - 64
+    )
+    const startTrashY = Math.max(
+      12,
+      Math.min(ornament.rect.top, window.innerHeight - 64)
+    )
+    setAdminDeletionNotice(null)
+    setAdminDeletionAnimation({
+      startX: ornament.rect.left,
+      startY: ornament.rect.top,
+      width: ornament.rect.width,
+      targetX,
+      targetY,
+      startTrashX,
+      startTrashY,
+      label: 'Julgransbild',
+    })
+
+    adminDeletionTimerRef.current = window.setTimeout(async () => {
+      setAdminDeletionAnimation(null)
+      try {
+        const result = await executeAdminDeletions('delete', ornament.id)
+        setAdminDeletionNotice({ remaining: result.remaining })
+        setSelectedPhoto(null)
+      } catch (error) {
+        console.error('Julgransbilden kunde inte tas bort av admin:', error)
+        setAdminDeletionNotice({ error: error.message })
+      }
+    }, 1000)
+  }
+
   return (
     <>
       <div
@@ -467,16 +530,32 @@ export default function ChristmasTree({
           return (
             <button
               type="button"
-              className="christmas-tree-photo"
+              className={`christmas-tree-photo${ornament.deletedByName ? ' admin-tree-photo-deleted' : ''}`}
               key={ornament.id}
               style={{ left: `${ornament.x}%`, top: `${ornament.y}%` }}
               onClick={(mouseEvent) => {
                 mouseEvent.stopPropagation()
-                if (!pendingPhoto && !photoUnavailable) setSelectedPhoto(ornament)
+                if (
+                  !pendingPhoto &&
+                  (!photoUnavailable || isAdmin) &&
+                  !ornament.deletedByName
+                ) {
+                  setSelectedPhoto({
+                    ...ornament,
+                    rect: mouseEvent.currentTarget.getBoundingClientRect(),
+                  })
+                }
               }}
-              aria-label={photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto på julgranen'}
-              title={photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto'}
-              disabled={photoUnavailable}
+              aria-label={ornament.deletedByName
+                ? `Borttaget av admin ${ornament.deletedByName}`
+                : photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto på julgranen'}
+              title={ornament.deletedByName
+                ? `Borttaget av admin ${ornament.deletedByName}`
+                : photoUnavailable ? 'Fotot kunde inte hämtas' : 'Visa foto'}
+              disabled={
+                (photoUnavailable && !isAdmin) ||
+                Boolean(ornament.deletedByName)
+              }
             >
               {photoUnavailable ? (
                 <span className="christmas-tree-photo-fallback" aria-hidden="true">!</span>
@@ -487,6 +566,11 @@ export default function ChristmasTree({
                   loading="lazy"
                   onError={() => setFailedPhotoIds((ids) => new Set(ids).add(ornament.id))}
                 />
+              )}
+              {ornament.deletedByName && (
+                <span className="christmas-tree-deleted-label">
+                  Borttaget av admin {ornament.deletedByName}
+                </span>
               )}
             </button>
           )
@@ -543,20 +627,49 @@ export default function ChristmasTree({
               ×
             </button>
             {failedPhotoIds.has(selectedPhoto.id) ? (
-              <p className="christmas-tree-photo-dialog-error" role="status">
-                Fotot kunde inte hämtas.
-              </p>
+              <>
+                <p className="christmas-tree-photo-dialog-error" role="status">
+                  Fotot kunde inte hämtas.
+                </p>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="christmas-tree-admin-delete"
+                    onClick={() => deleteTreePhotoAsAdmin(selectedPhoto)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Släng i skräp
+                  </button>
+                )}
+              </>
             ) : (
-              <img
-                src={selectedPhoto.url}
-                alt="Foto upphängt på julgranen"
-                onError={() => setFailedPhotoIds((ids) => new Set(ids).add(selectedPhoto.id))}
-              />
+              <>
+                <img
+                  src={selectedPhoto.url}
+                  alt="Foto upphängt på julgranen"
+                  onError={() => setFailedPhotoIds((ids) => new Set(ids).add(selectedPhoto.id))}
+                />
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="christmas-tree-admin-delete"
+                    onClick={() => deleteTreePhotoAsAdmin(selectedPhoto)}
+                  >
+                    <Trash2 aria-hidden="true" />
+                    Släng i skräp
+                  </button>
+                )}
+              </>
             )}
           </div>
         </div>
       )}
       </aside>
+      <AdminDeletionEffects
+        animation={adminDeletionAnimation}
+        notice={adminDeletionNotice}
+        onDismiss={() => setAdminDeletionNotice(null)}
+      />
     </>
   )
 }

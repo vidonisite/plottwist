@@ -62,6 +62,7 @@ const ADMIN_SCREEN_OVERLAY_MAX_OPACITY = 0.65
 
 const NON_UNREAD_MESSAGE_TYPES = new Set([
   'typing',
+  'admin_deleted',
   'game_move',
   'game_invite_response',
   'game_session_start',
@@ -2178,6 +2179,7 @@ export default function App() {
 
                 <ChristmasTree
                   currentUser={currentUser}
+                  isAdmin={profile?.admin === true}
                   event={activeChristmasEvent}
                   pendingPhoto={christmasTreePhoto}
                   onPendingPhotoChange={setChristmasTreePhoto}

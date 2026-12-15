@@ -140,6 +140,31 @@
   cursor: default;
 }
 
+.christmas-tree-photo.admin-tree-photo-deleted {
+  overflow: visible;
+  border: 2px dotted #f8d9ef;
+  opacity: .52;
+  cursor: default;
+}
+
+.christmas-tree-deleted-label {
+  position: absolute;
+  top: calc(100% + 3px);
+  left: 50%;
+  z-index: 3;
+  width: max-content;
+  max-width: 120px;
+  transform: translateX(-50%);
+  padding: 3px 5px;
+  border: 1px dotted rgba(255, 255, 255, .7);
+  border-radius: 5px;
+  color: #fff;
+  background: rgba(26, 18, 30, .8);
+  font-size: 7px;
+  line-height: 1.2;
+  pointer-events: none;
+}
+
 .christmas-tree-photo-fallback {
   display: grid;
   width: 100%;
@@ -275,6 +300,33 @@
   max-height: calc(90dvh - 24px);
   border-radius: 12px;
   object-fit: contain;
+}
+
+.christmas-tree-admin-delete {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 38px;
+  width: auto;
+  height: auto;
+  margin-top: 10px;
+  padding: 0 12px;
+  border: 1px solid rgba(255, 255, 255, .2);
+  border-radius: 10px;
+  color: #fff;
+  background: #75415f;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  line-height: normal;
+  cursor: pointer;
+}
+
+.christmas-tree-admin-delete svg {
+  width: 15px;
+  height: 15px;
 }
 
 .christmas-tree-photo-dialog-error {

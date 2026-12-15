@@ -10,6 +10,29 @@
   padding-bottom: 36px;
 }
 
+.admin-deletion-quota {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  margin-bottom: 14px;
+  padding: 12px 15px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  color: var(--text);
+  background: var(--surface);
+  font-size: 12px;
+}
+
+.admin-deletion-quota strong {
+  color: var(--purple-dark);
+  font-weight: 850;
+}
+
+.admin-deletion-quota span {
+  color: var(--text-subtle);
+}
+
 .admin-panel-header > .view-symbol svg {
   width: 25px;
   height: 25px;
@@ -410,6 +433,25 @@
 .admin-flagged-message .setting-help strong {
   color: var(--text);
   font-weight: 650;
+}
+
+.admin-flagged-delete {
+  justify-self: start;
+  min-height: 34px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 9px;
+  color: #fff;
+  background: #75415f;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 750;
+  cursor: pointer;
+}
+
+.admin-flagged-delete:disabled {
+  opacity: .6;
+  cursor: wait;
 }
 
 .admin-update-footer {

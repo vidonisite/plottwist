@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   ID,
   Permission,
@@ -20,6 +20,11 @@ import {
   MESSAGES_TABLE_ID,
   tablesDB,
 } from '../lib/appwrite.js'
+import {
+  ADMIN_DELETIONS_PER_DAY,
+  executeAdminDeletions,
+} from '../lib/adminDeletions.js'
+import AdminDeletionEffects from './AdminDeletionEffects.jsx'
 import {
   CAMERA_IMAGE_NOTICE_CONVERSATION_ID,
   CAMERA_IMAGE_NOTICE_TYPE,
@@ -139,6 +144,12 @@ export default function AdminPanel({
   const [savingCameraImageNotice, setSavingCameraImageNotice] = useState(false)
   const [cameraImageNoticeError, setCameraImageNoticeError] = useState('')
   const [cameraImageNoticeMessage, setCameraImageNoticeMessage] = useState('')
+  const [adminDeletionsRemaining, setAdminDeletionsRemaining] = useState(null)
+  const [adminDeletionsError, setAdminDeletionsError] = useState('')
+  const [adminDeletionAnimation, setAdminDeletionAnimation] = useState(null)
+  const [adminDeletionNotice, setAdminDeletionNotice] = useState(null)
+  const [deletingFlaggedMessageId, setDeletingFlaggedMessageId] = useState(null)
+  const adminDeletionTimerRef = useRef(null)
 
   const keywordKey = useMemo(() => keywords.join('\u0000'), [keywords])
   const profilesByUserId = useMemo(
@@ -189,6 +200,32 @@ export default function AdminPanel({
       Icon: Megaphone,
     },
   ]
+
+  useEffect(() => {
+    let cancelled = false
+
+    async function loadAdminDeletionStatus() {
+      try {
+        const status = await executeAdminDeletions('status')
+        if (!cancelled) {
+          setAdminDeletionsRemaining(status.remaining)
+          setAdminDeletionsError('')
+        }
+      } catch (error) {
+        console.error('Adminborttagningarnas kvot kunde inte hämtas:', error)
+        if (!cancelled) setAdminDeletionsError(error.message)
+      }
+    }
+
+    void loadAdminDeletionStatus()
+    return () => {
+      cancelled = true
+    }
+  }, [currentUser?.$id])
+
+  useEffect(() => () => {
+    window.clearTimeout(adminDeletionTimerRef.current)
+  }, [])
 
   useEffect(() => {
     if (screenOverlayColor) setScreenOverlaySelection(screenOverlayColor)
@@ -448,6 +485,64 @@ export default function AdminPanel({
     }
   }, [keywordKey, keywordsLoaded, refreshMessages, profilesByUserId])
 
+  function deleteFlaggedMessage(message, event) {
+    if (!message?.$id || deletingFlaggedMessageId) return
+
+    const rect = event.currentTarget
+      .closest('.admin-flagged-message')
+      .getBoundingClientRect()
+    const targetX = Math.max(12, window.innerWidth - 74)
+    const targetY = 14
+    const startTrashX = Math.min(rect.right + 8, window.innerWidth - 64)
+    const startTrashY = Math.max(12, Math.min(rect.top, window.innerHeight - 64))
+
+    setDeletingFlaggedMessageId(message.$id)
+    setAdminDeletionNotice(null)
+    setAdminDeletionAnimation({
+      startX: rect.left,
+      startY: rect.top,
+      width: Math.min(rect.width, window.innerWidth - 24),
+      targetX,
+      targetY,
+      startTrashX,
+      startTrashY,
+      label: message.text.slice(0, 100),
+    })
+
+    adminDeletionTimerRef.current = window.setTimeout(async () => {
+      setAdminDeletionAnimation(null)
+      try {
+        const result = await executeAdminDeletions('delete', message.$id)
+        setFlaggedMessages((previous) =>
+          previous.filter((item) => item.$id !== message.$id)
+        )
+
+        let remaining = result.remaining
+        if (!Number.isInteger(remaining)) {
+          try {
+            const status = await executeAdminDeletions('status')
+            remaining = status.remaining
+          } catch (statusError) {
+            console.error('Adminborttagningarnas kvot kunde inte uppdateras:', statusError)
+          }
+        }
+
+        setAdminDeletionsRemaining(remaining)
+        setAdminDeletionsError(
+          Number.isInteger(remaining)
+            ? ''
+            : 'Borttaget, men dagens kvot kunde inte hämtas.'
+        )
+        setAdminDeletionNotice({ remaining })
+      } catch (error) {
+        console.error('Det granskade meddelandet kunde inte tas bort:', error)
+        setAdminDeletionNotice({ error: error.message })
+      } finally {
+        setDeletingFlaggedMessageId(null)
+      }
+    }, 1000)
+  }
+
   function addKeyword(event) {
     event.preventDefault()
 
@@ -654,6 +749,16 @@ export default function AdminPanel({
 
   return (
     <section className="workspace-view simple-view admin-panel">
+      <div className="admin-deletion-quota" role={adminDeletionsError ? 'alert' : 'status'}>
+        <strong>Adminborttagningar</strong>
+        <span>
+          {adminDeletionsError
+            ? adminDeletionsError
+            : adminDeletionsRemaining === null
+              ? 'Hämtar dagens kvot...'
+              : `Du har ${adminDeletionsRemaining} av ${ADMIN_DELETIONS_PER_DAY} borttagningar kvar idag.`}
+        </span>
+      </div>
       <div className="admin-panel-header">
         {activeSection && (
           <button
@@ -805,6 +910,16 @@ export default function AdminPanel({
               <p className="setting-help">
                 Matchade sökord: {message.matchedKeywords.join(', ')}
               </p>
+              <button
+                type="button"
+                className="admin-flagged-delete"
+                disabled={deletingFlaggedMessageId === message.$id}
+                onClick={(event) => deleteFlaggedMessage(message, event)}
+              >
+                {deletingFlaggedMessageId === message.$id
+                  ? 'Slänger...'
+                  : 'Släng i skräp'}
+              </button>
             </article>
           ))}
         </div>
@@ -1059,6 +1174,11 @@ export default function AdminPanel({
         {updateError && <p className="auth-error" role="alert">{updateError}</p>}
         {updateMessage && <p className="setting-help" role="status">{updateMessage}</p>}
       </section>
+      <AdminDeletionEffects
+        animation={adminDeletionAnimation}
+        notice={adminDeletionNotice}
+        onDismiss={() => setAdminDeletionNotice(null)}
+      />
     </section>
   )
 }
