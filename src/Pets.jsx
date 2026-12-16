@@ -119,6 +119,20 @@ function getNextMealLabel(date) {
     : "Nästa mat kl. 08:00 i morgon";
 }
 
+function getPetSpeech(pet, date) {
+  const ownerName = pet.ownerName.trim() || "min person";
+  const ownerMention = ownerName.startsWith("@") ? ownerName : `@${ownerName}`;
+  const messages = getDueMealKeys(pet, date).length
+    ? [`Ge mig mat, ${ownerMention}!`, `Jag är hungrig, ${ownerMention}!`]
+    : [
+        `${ownerMention}, du är min favoritperson!`,
+        `Jag tycker om dig, ${ownerMention}!`,
+        `${ownerMention}, du är bäst!`,
+      ];
+
+  return messages[Math.floor(Math.random() * messages.length)];
+}
+
 function parsePetRow(row, tableId) {
   let pet;
   if (tableId === MESSAGES_TABLE_ID) {
@@ -212,9 +226,11 @@ function getPetUpdateData(pet, updatedPet) {
 }
 
 function PetImage({ petType, imageClassName = "", large = false }) {
+  const flipImage = petType.id === "pet3" || petType.id === "pet6";
+
   return (
     <span
-      className={`pet-animal-art${large ? " pet-animal-art-large" : ""}`}
+      className={`pet-animal-art${large ? " pet-animal-art-large" : ""}${petType.image ? " pet-animal-art-has-image" : ""}`}
       aria-hidden="true"
     >
       <span>{petType.emoji}</span>
@@ -223,8 +239,13 @@ function PetImage({ petType, imageClassName = "", large = false }) {
           src={petType.image}
           alt=""
           draggable="false"
-          className={imageClassName}
-          onError={(event) => event.currentTarget.remove()}
+          className={`${imageClassName}${flipImage ? " pets-animal-image-flipped" : ""}`}
+          onError={(event) => {
+            event.currentTarget.parentElement?.classList.remove(
+              "pet-animal-art-has-image",
+            );
+            event.currentTarget.remove();
+          }}
         />
       )}
     </span>
@@ -236,6 +257,7 @@ export default function Pets({
   profile,
   onExit,
   onAdjustTwistScore,
+  onPetFed,
 }) {
   const [pets, setPets] = useState([]);
   const [loadingPets, setLoadingPets] = useState(true);
@@ -257,10 +279,13 @@ export default function Pets({
   const [errorMessage, setErrorMessage] = useState("");
   const [loadFailed, setLoadFailed] = useState(false);
   const [now, setNow] = useState(() => new Date());
+  const [petSpeech, setPetSpeech] = useState(null);
   const feedingTimeoutRef = useRef(null);
   const feedingFoodUrlRef = useRef("");
   const petDeletionTimerRef = useRef(null);
   const petMenuRef = useRef(null);
+  const petsRef = useRef(pets);
+  petsRef.current = pets;
   const currentUserId = currentUser?.$id;
   const ownPets = pets.filter((pet) => pet.ownerId === currentUserId);
   const scoreValue = Number(profile?.twistscore);
@@ -271,6 +296,49 @@ export default function Pets({
   );
   const canCreatePet = availablePetSlot !== -1;
   const nextPetPrice = canCreatePet ? PET_PRICES[availablePetSlot] : 0;
+
+  useEffect(() => {
+    let speechTimer;
+    let dismissalTimer;
+    let previousPetKey = "";
+
+    function scheduleSpeech() {
+      speechTimer = window.setTimeout(
+        () => {
+          const availablePets = petsRef.current;
+          if (!availablePets.length) {
+            scheduleSpeech();
+            return;
+          }
+
+          const differentPets = availablePets.filter(
+            (pet) => pet.rowKey !== previousPetKey,
+          );
+          const candidates = differentPets.length
+            ? differentPets
+            : availablePets;
+          const pet = candidates[Math.floor(Math.random() * candidates.length)];
+          previousPetKey = pet.rowKey;
+          setPetSpeech({
+            petKey: pet.rowKey,
+            text: getPetSpeech(pet, new Date()),
+          });
+
+          dismissalTimer = window.setTimeout(() => {
+            setPetSpeech(null);
+            scheduleSpeech();
+          }, 5000);
+        },
+        18000 + Math.random() * 22000,
+      );
+    }
+
+    scheduleSpeech();
+    return () => {
+      window.clearTimeout(speechTimer);
+      window.clearTimeout(dismissalTimer);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -839,6 +907,7 @@ export default function Pets({
       ...pet,
       fedMealKeys: [...new Set([...todaysFedMeals, dueMealKeys[0]])],
     };
+    let mealSaved = false;
 
     try {
       await tablesDB.updateRow({
@@ -847,7 +916,11 @@ export default function Pets({
         rowId: pet.rowId,
         data: getPetUpdateData(pet, updatedPet),
       });
+      mealSaved = true;
       setPets((currentPets) => updatePetList(currentPets, updatedPet));
+      if (typeof onPetFed === "function") {
+        await onPetFed(pet, dueMealKeys[0]);
+      }
       if (feedingFoodUrlRef.current) {
         URL.revokeObjectURL(feedingFoodUrlRef.current);
       }
@@ -867,7 +940,9 @@ export default function Pets({
     } catch (error) {
       console.error("Husdjuret kunde inte matas:", error);
       setErrorMessage(
-        `Husdjuret kunde inte matas: ${error.message || "Okänt fel"}`,
+        mealSaved
+          ? `Matningen sparades men Twist Score kunde inte delas ut: ${error.message || "Okänt fel"}`
+          : `Husdjuret kunde inte matas: ${error.message || "Okänt fel"}`,
       );
       throw error;
     }
@@ -1019,6 +1094,11 @@ export default function Pets({
                   openPetMenu(event, pet);
                 }}
               >
+                {petSpeech?.petKey === pet.rowKey && (
+                  <span className="pets-animal-speech" role="status">
+                    {petSpeech.text}
+                  </span>
+                )}
                 <span className="pets-animal-shadow" aria-hidden="true" />
                 <span className="pets-animal-sprite">
                   <PetImage
